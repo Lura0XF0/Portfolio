@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype 3D portfolio cyber</title>
+<meta name="claude:search" content="Prototype jetable d'un portfolio cybersécurité en 3D. En scrollant, la caméra suit le trajet d'une requête web à travers des modèles 3D : salle serveur, globe Internet, pare-feu, réseau d'entreprise et ordinateur portable. Chaque étape affiche une menace, la défense correspondante et les expériences liées. Ambiance sombre bleu pétrole avec lumières cyan, à la manière d'un site immersif primé.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#061316;--ink:#DCEFF2;--mute:#8FB3B8;--acc:#3FE0FF;--red:#FF5A66;--card:rgba(6,19,22,.74);--line:rgba(220,239,242,.14)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,sans-serif;line-height:1.05;margin:0}
+a{color:var(--ink)}a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:18px clamp(16px,4vw,48px)}
+header .me{font-family:Sora;font-weight:800;text-decoration:none;font-size:17px}
+header nav{display:flex;gap:22px;flex-wrap:wrap;font-size:15px}
+header nav a{text-decoration:none;color:var(--mute)}header nav a:hover{color:var(--ink)}
+header nav a.cta{color:var(--acc);font-weight:600}
+#scrim{position:fixed;inset:0;z-index:1;pointer-events:none;transition:background .8s}
+#scrim.l{background:linear-gradient(90deg,rgba(6,19,22,.82) 0%,rgba(6,19,22,.45) 38%,rgba(6,19,22,0) 62%)}
+#scrim.r{background:linear-gradient(270deg,rgba(6,19,22,.82) 0%,rgba(6,19,22,.45) 38%,rgba(6,19,22,0) 62%)}
+#scrim.c{background:radial-gradient(ellipse at center,rgba(6,19,22,.7) 0%,rgba(6,19,22,.2) 60%,rgba(6,19,22,0) 80%)}
+#load{position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:6;font-size:13px;color:var(--mute);transition:opacity .6s}
+@media(max-width:760px){header nav{gap:14px;font-size:14px}}
+</style>
+<canvas id="gl" aria-hidden="true"></canvas>
+<header>
+<a class="me" href="#accueil">Maxime Lubrano</a>
+<nav><a href="#akelion">Akelion</a><a href="#formation">Formation</a><a href="#securite">Sécurité</a><a href="#infra">Infrastructure</a><a href="#postes">Postes</a><a class="cta" href="#contact">Me contacter</a></nav>
+</header>
+<div id="scrim" class="l"></div>
+<div id="flash" style="position:fixed;inset:0;z-index:2;pointer-events:none;background:#CFF7FF;opacity:0"></div>
+<div id="load">Chargement de la scène 3D…</div>
+
+<style>
+section.s{position:relative;height:160vh}section.s:last-of-type{height:100vh}
+.card{position:fixed;z-index:3;top:50%;transform:translateY(-50%);width:min(500px,calc(100vw - 32px));display:flex;flex-direction:column;gap:18px;opacity:0;pointer-events:none;text-shadow:0 2px 24px rgba(6,19,22,.9)}
+.card.L{left:clamp(16px,7vw,110px)}.card.R{right:clamp(16px,7vw,110px)}.card.C{left:50%;transform:translate(-50%,-50%);text-align:center;align-items:center}
+.card.vis{pointer-events:auto}
+.card .k{font-size:15px;color:var(--acc);font-weight:600}
+.card h1{font-size:clamp(34px,4.2vw,56px);font-weight:800;letter-spacing:-.02em}
+.card h2{font-size:clamp(26px,2.6vw,34px);font-weight:700}
+.card p{margin:0;color:#CFE3E6;font-size:17px;max-width:46ch}
+.tags{display:flex;flex-wrap:wrap;gap:8px;font-size:13px;text-shadow:none}.tags span{border:1px solid var(--line);border-radius:999px;padding:5px 12px;color:var(--ink);background:rgba(6,19,22,.4)}
+.exp{display:flex;flex-direction:column;gap:12px;font-size:15px;color:#CFE3E6}.exp div{border-left:2px solid var(--acc);padding-left:14px}.exp b{font-family:Sora;font-size:16px;color:var(--ink);display:block}.exp em{font-style:normal;color:var(--mute);font-size:13px;display:block}
+.btns{display:flex;gap:10px;flex-wrap:wrap;text-shadow:none}
+.btns a{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:999px;text-decoration:none;font-weight:600;font-size:15px;border:1px solid var(--line);background:rgba(6,19,22,.4)}
+.btns a.p{background:var(--acc);color:#04181C;border-color:var(--acc)}
+.small{font-size:13px;color:var(--mute)}
+.card .lead{font-size:19px;color:var(--ink)}
+.card.hero h1{font-size:clamp(48px,7vw,104px);letter-spacing:-.035em}
+.hint{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:10px}.hint::before{content:"";width:1px;height:28px;background:linear-gradient(var(--acc),transparent)}
+@media(max-width:760px){.card,.card.L,.card.R{left:16px;right:16px;width:auto;top:auto;bottom:24px;transform:none}#scrim.l,#scrim.r{background:linear-gradient(0deg,rgba(6,19,22,.9) 0%,rgba(6,19,22,.5) 45%,rgba(6,19,22,0) 70%)}}
+</style>
+
+<main>
+<section class="s" id="accueil"><div class="card L hero">
+<div class="k">Cybersécurité et infrastructure</div>
+<h1>Maxime Lubrano</h1>
+<p class="lead">Responsable des systèmes et de la sécurité informatique chez Akelion, en alternance. Étudiant en Master Cybersécurité à Ynov Toulouse.</p>
+<div class="tags"><span>Infrastructure de A à Z</span><span>Sécurité réseau</span><span>Identités et postes</span><span>Développement full stack</span></div>
+<div class="btns"><a class="p" href="#akelion">Découvrir mon parcours</a><a href="https://maximelubrano.fr/cv.pdf">Télécharger mon CV</a></div>
+<div class="hint">Faites défiler</div>
+</div></section>
+
+<section class="s" id="akelion"><div class="card L">
+<div class="k">Akelion, en alternance</div>
+<h2>Responsable systèmes et sécurité informatique</h2>
+<p>Je gère l'ensemble du système d'information de l'entreprise : infrastructure, réseau, sécurité, postes et identités.</p>
+<div class="exp">
+<div><b>Architecte logiciel, chef de projet et développeur full stack</b><em>En cours</em>Conception et développement de l'ERP propriétaire d'Akelion.</div>
+</div>
+<div class="tags"><span>Administration système</span><span>Sécurité</span><span>Architecture logicielle</span><span>Gestion de projet</span><span>Full stack</span></div>
+</div></section>
+
+<section class="s" id="formation"><div class="card R">
+<h2>Formation</h2>
+<div class="exp">
+<div><b>Master Cybersécurité, Ynov Toulouse</b><em>En alternance chez Akelion</em>Sécurité des systèmes, pentest, cryptographie, gouvernance SMSI, DevSecOps.</div>
+<div><b>Licence Informatique</b><em>2021 à 2024</em>Développement, réseaux, systèmes d'exploitation, initiation à la cybersécurité.</div>
+<div><b>Langues</b>Français, langue maternelle. Anglais, niveau B2.</div>
+</div>
+</div></section>
+
+<section class="s" id="securite"><div class="card L">
+<h2>Sécurité réseau</h2>
+<p>J'ai monté l'infrastructure d'Akelion de A à Z autour d'un pare-feu OPNsense, avec un réseau segmenté pour cloisonner les usages.</p>
+<div class="tags"><span>OPNsense</span><span>Segmentation VLAN</span><span>Suricata</span><span>pfSense</span><span>Fail2ban</span></div>
+</div></section>
+
+<section class="s" id="infra"><div class="card R">
+<h2>Infrastructure et serveurs</h2>
+<div class="exp">
+<div><b>Akelion</b><em>Alternance</em>Serveurs et stockage Synology installés et configurés de zéro, intégrés au réseau segmenté.</div>
+<div><b>Kapix, stage ingénieur cybersécurité</b><em>Été 2024, 6 semaines</em>Reverse proxy Nginx avec répartition de charge et protection DDoS, clusters Kubernetes sur DigitalOcean et Scaleway, Pgpool-II, intégration Keycloak.</div>
+</div>
+<div class="tags"><span>Synology</span><span>Linux</span><span>Docker</span><span>Nginx</span><span>Kubernetes</span><span>Wazuh</span></div>
+</div></section>
+
+<section class="s" id="postes"><div class="card L">
+<h2>Postes et identités</h2>
+<p>Chez Akelion, j'ai configuré Entra ID de zéro, relié l'ensemble des PC à Intune, puis décidé et déployé toutes les règles de sécurité des postes.</p>
+<div class="tags"><span>Entra ID</span><span>Intune</span><span>Active Directory</span><span>Keycloak</span></div>
+</div></section>
+
+<section class="s" id="contact"><div class="card C">
+<h2>Discutons-en</h2>
+<p>Un poste, un projet, une question sur mon parcours : écrivez-moi.</p>
+<div class="btns"><a class="p" href="https://www.linkedin.com/in/maxime-lubrano-66b828263">LinkedIn</a><a href="https://github.com/Lura0XF0">GitHub</a><a href="https://maximelubrano.fr/cv.pdf">CV</a></div>
+<p><a href="mailto:maxime.lubrano@hotmail.fr">maxime.lubrano@hotmail.fr</a></p>
+<div class="small">Prototype jetable : modèles 3D provisoires.</div>
+</div></section>
+</main>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mobile=innerWidth<760;
+const BG=0x061316, CY=0x3FE0FF, ICE=0xDCEFF2, RED=0xFF4D5E;
+
+const canvas=document.getElementById('gl');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.25:1.75));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;
+const scene=new THREE.Scene();scene.background=new THREE.Color(BG);scene.fog=new THREE.FogExp2(BG,0.028);
+const cam=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.1,400);
+scene.add(new THREE.HemisphereLight(0x9fdfff,0x061316,0.55));
+const sun=new THREE.DirectionalLight(0xcfefff,1.1);sun.position.set(20,40,20);scene.add(sun);
+
+const metal=new THREE.MeshStandardMaterial({color:0x1a2b30,metalness:.85,roughness:.32});
+const metal2=new THREE.MeshStandardMaterial({color:0x2a3f45,metalness:.7,roughness:.4});
+const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:c,transparent:o<1,opacity:o,blending:o<1?THREE.AdditiveBlending:THREE.NormalBlending,depthWrite:o>=1,toneMapped:false});
+const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+function floor(g,r=12){
+  const f=new THREE.Mesh(new THREE.CircleGeometry(r,64),new THREE.MeshStandardMaterial({color:0x0b1d21,metalness:.6,roughness:.45}));
+  f.rotation.x=-Math.PI/2;g.add(f);
+  const p=new THREE.PolarGridHelper(r,12,6,64,0x1f4a52,0x123036);p.position.y=.01;g.add(p);
+}
+let intro;const blinkers=[];const pulses=[];const redArcs=[];const marks=[];let legit,intruder,wallMats=[],marker,markerN;
+
+// Scene centres along the route
+const C=[V(0,0,0),V(40,8,-60),V(0,0,-130),V(-40,-4,-200),V(0,0,-270)];
+
+// 1. Server room
+{
+  const g=new THREE.Group();g.position.copy(C[0]);floor(g);
+  const rack=(x,z)=>{const r=new THREE.Group();r.position.set(x,0,z);
+    const b=box(2.2,6,1.6,metal);b.position.y=3;r.add(b);
+    for(let u=0;u<10;u++){const s=box(2,.4,.06,metal2);s.position.set(0,.55+u*.53,.81);r.add(s);
+      for(let l=0;l<3;l++){const m=box(.07,.07,.04,glow(Math.random()<.7?CY:ICE));m.position.set(.55+l*.16,.55+u*.53,.85);r.add(m);blinkers.push({m,s:Math.random()*10,f:1+Math.random()*4})}}
+    g.add(r)};
+  rack(-1.3,0);rack(1.3,0);rack(-4.2,-2.5);rack(4.2,-2.5);
+  const l=new THREE.PointLight(CY,30,18);l.position.set(0,5,4);g.add(l);
+  scene.add(g);
+}
+// 2. Internet globe
+let globe;
+{
+  const g=new THREE.Group();g.position.copy(C[1]);globe=g;const R=5;
+  const n=mobile?1200:2200,pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,r=Math.sqrt(1-y*y),t=i*2.39996;pos.set([Math.cos(t)*r*R,y*R,Math.sin(t)*r*R],i*3)}
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.add(new THREE.Points(pg,new THREE.PointsMaterial({color:ICE,size:.07,transparent:true,opacity:.85})));
+  g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(R*.99,3),new THREE.MeshBasicMaterial({color:0x0c2a30,wireframe:true,transparent:true,opacity:.35})));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(R*.97,48,48),new THREE.MeshStandardMaterial({color:0x061a1e,roughness:.9})));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(R*1.12,48,48),new THREE.MeshBasicMaterial({color:CY,transparent:true,opacity:.07,side:THREE.BackSide,blending:THREE.AdditiveBlending})));
+  const rp=()=>{const u=Math.random()*2-1,t=Math.random()*Math.PI*2,r=Math.sqrt(1-u*u);return V(Math.cos(t)*r,u,Math.sin(t)*r).multiplyScalar(R)};
+  for(let i=0;i<9;i++){const a=rp(),b=rp(),mid=a.clone().add(b).multiplyScalar(.5);mid.setLength(R+a.distanceTo(b)*.45);
+    const c=new THREE.QuadraticBezierCurve3(a,mid,b);g.add(new THREE.Mesh(new THREE.TubeGeometry(c,48,.028,6),glow(CY,.55)));
+    const p=new THREE.Mesh(new THREE.SphereGeometry(.09,10,10),glow(ICE));g.add(p);pulses.push({p,c,t:Math.random(),v:.15+Math.random()*.2})}
+  for(let i=0;i<4;i++){const a=rp(),b=a.clone().applyAxisAngle(V(0,1,0),.5).multiplyScalar(1.85),mid=a.clone().add(b).multiplyScalar(.5);mid.setLength(mid.length()+1.5);
+    const c=new THREE.QuadraticBezierCurve3(b,mid,a);const m=glow(RED,.4);redArcs.push(m);g.add(new THREE.Mesh(new THREE.TubeGeometry(c,40,.03,6),m));
+    const fake=new THREE.Mesh(new THREE.OctahedronGeometry(.35),glow(RED));fake.position.copy(b);g.add(fake);
+    const stop=new THREE.Mesh(new THREE.TorusGeometry(.3,.04,8,24),glow(CY));stop.position.copy(c.getPoint(.55));stop.lookAt(c.getPoint(.6));g.add(stop);
+    const p=new THREE.Mesh(new THREE.SphereGeometry(.11,10,10),glow(RED));g.add(p);pulses.push({p,c,t:Math.random()*.5,v:.25,max:.53})}
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(7.2,.035,8,160),glow(CY,.7));ring.rotation.x=1.2;ring.rotation.y=.3;g.add(ring);
+  const lock=new THREE.Group();const lb=box(.6,.5,.25,glow(CY));const ls=new THREE.Mesh(new THREE.TorusGeometry(.2,.06,8,20,Math.PI),glow(CY));ls.position.y=.25;lock.add(lb,ls);lock.position.set(7.2,0,0);ring.add(lock);
+  g.userData.ring=ring;
+  {const n=V(.25,.3,1).normalize(),mk=new THREE.Group();mk.position.copy(n.clone().multiplyScalar(R));
+   const q=new THREE.Quaternion().setFromUnitVectors(V(0,0,1),n);
+   for(const r of [.35,.6]){const t=new THREE.Mesh(new THREE.TorusGeometry(r,.035,8,40),glow(CY));t.quaternion.copy(q);mk.add(t);marks.push(t)}
+   const beam=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,4,8),glow(CY,.7));beam.quaternion.setFromUnitVectors(V(0,1,0),n);beam.position.copy(n.clone().multiplyScalar(2));mk.add(beam);
+   g.add(mk);marker=mk;markerN=n}
+  scene.add(g);
+}
+// 3. Firewall
+let threats,shieldMat,impactL;
+{
+  const g=new THREE.Group();g.position.copy(C[2]);floor(g,16);
+  const cols=11,rows=7,bw=1.45,bh=.95,gap=.08;const mats=[metal,metal2];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    if(c>=4&&c<=6&&r>=1&&r<=3)continue;
+    const b=box(bw,bh,.9,mats[(r+c)%2]);b.position.set((c-(cols-1)/2)*(bw+gap),.5+r*(bh+gap),0);g.add(b);
+    if(Math.random()<.25){const m=box(.08,.08,.05,glow(CY));m.position.set(b.position.x+.5,b.position.y,.47);g.add(m);blinkers.push({m,s:Math.random()*10,f:2+Math.random()*3})}}
+  const gw=3*(bw+gap),gh=3*(bh+gap),gy=.5+(bh+gap)*2,fm=glow(CY);
+  [[gw+.2,.1,0,gh/2],[gw+.2,.1,0,-gh/2],[.1,gh,gw/2,0],[.1,gh,-gw/2,0]].forEach(([w,h,x,y])=>{const f=box(w,h,.2,fm);f.position.set(x,gy+y,.45);g.add(f)});
+  shieldMat=new THREE.MeshBasicMaterial({color:RED,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+  const sh=new THREE.Mesh(new THREE.PlaneGeometry(cols*(bw+gap),rows*(bh+gap)),shieldMat);sh.position.set(0,.5+rows*(bh+gap)/2-.5,1.2);g.add(sh);
+  impactL=new THREE.PointLight(RED,0,12);g.add(impactL);
+  const N=mobile?24:44;threats=new THREE.InstancedMesh(new THREE.SphereGeometry(.13,10,10),glow(RED),N);threats.userData.p=[];
+  for(let i=0;i<N;i++){threats.userData.p.push({x:0,y:0,z:0,v:0});resetThreat(i,true)}
+  {const m=new THREE.Matrix4();threats.userData.p.forEach((p,i)=>{m.makeTranslation(p.x,p.y,p.z);threats.setMatrixAt(i,m)})}
+  g.add(threats);
+  legit=new THREE.InstancedMesh(new THREE.SphereGeometry(.1,10,10),glow(0x9FF3FF),12);legit.userData.p=[];
+  for(let i=0;i<12;i++)legit.userData.p.push({x:(Math.random()-.5)*3.4,y:gy+(Math.random()-.5)*2.2,z:-15+Math.random()*40,v:5+Math.random()*3});
+  g.add(legit);
+  const l=new THREE.PointLight(CY,40,16);l.position.set(0,gy,3);g.add(l);
+  scene.add(g);
+}
+function resetThreat(i,first){const p=threats.userData.p[i];let x;do{x=(Math.random()-.5)*15}while(Math.abs(x)<2.6);
+  p.x=x;p.y=.6+Math.random()*6;p.z=first?4+Math.random()*30:22+Math.random()*16;p.v=6+Math.random()*7}
+// 4. Internal network
+{
+  const g=new THREE.Group();g.position.copy(C[3]);floor(g,14);
+  const sw=box(4.2,.5,2,metal2);sw.position.y=1;g.add(sw);
+  for(let i=0;i<12;i++){const m=box(.14,.1,.05,glow(i<6?CY:ICE));m.position.set(-1.65+i*.3,1,1.02);g.add(m);blinkers.push({m,s:i,f:3+Math.random()*3})}
+  const zone=(a0,col)=>{const z=new THREE.Mesh(new THREE.RingGeometry(5,10,48,1,a0,Math.PI*.9),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.08,side:THREE.DoubleSide}));z.rotation.x=-Math.PI/2;z.position.y=.03;g.add(z)};
+  zone(Math.PI*.05,CY);zone(Math.PI*1.05,ICE);
+  for(const s of [-1,1]){const wm=new THREE.MeshBasicMaterial({color:CY,transparent:true,opacity:.08,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false});wallMats.push(wm);const w=new THREE.Mesh(new THREE.PlaneGeometry(8,3.2),wm);w.position.set(s*7.2,1.6,0);g.add(w)}
+  intruder=new THREE.Mesh(new THREE.SphereGeometry(.16,12,12),glow(RED));intruder.userData={z:5};intruder.position.set(8,.7,5);g.add(intruder);
+  for(let i=0;i<8;i++){const a=(i<4?.22:1.22)*Math.PI+(i%4)*.2*Math.PI,x=Math.cos(a)*8,z=Math.sin(a)*8;
+    const t=box(1.1,1.8,1.1,metal);t.position.set(x,.9,z);t.lookAt(0,.9,0);g.add(t);
+    const led=box(.1,.1,.1,glow(i<4?CY:ICE));led.position.set(x*.93,1.5,z*.93);g.add(led);
+    const c=new THREE.QuadraticBezierCurve3(V(0,.8,0),V(x*.5,.05,z*.5),V(x*.9,.3,z*.9));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(c,30,.04,6),glow(i<4?CY:ICE,.45)));
+    const p=new THREE.Mesh(new THREE.SphereGeometry(.1,8,8),glow(ICE));g.add(p);pulses.push({p,c,t:Math.random(),v:.4+Math.random()*.3})}
+  const l=new THREE.PointLight(CY,30,16);l.position.set(0,4,0);g.add(l);
+  scene.add(g);
+}
+// 5. Desktop computer
+let screenCenter=V(0,0,0),screenTex,screenCtx,shield;
+{
+  const g=new THREE.Group();g.position.copy(C[4]);floor(g,10);
+  const top=box(7,.14,3.2,metal2);top.position.y=1.25;g.add(top);
+  for(const [x,z] of [[-3.3,-1.4],[3.3,-1.4],[-3.3,1.4],[3.3,1.4]]){const l=box(.12,1.2,.12,metal);l.position.set(x,.6,z);g.add(l)}
+  const plate=box(1.2,.05,.8,metal);plate.position.set(0,1.345,-.9);g.add(plate);
+  const stand=box(.3,.9,.2,metal);stand.position.set(0,1.8,-1);g.add(stand);
+  const panel=box(4.4,2.6,.12,metal2);panel.position.set(0,3.35,-.95);g.add(panel);
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=576;screenCtx=cv.getContext('2d');
+  screenTex=new THREE.CanvasTexture(cv);screenTex.colorSpace=THREE.SRGBColorSpace;
+  const disp=new THREE.Mesh(new THREE.PlaneGeometry(4.15,2.34),new THREE.MeshBasicMaterial({map:screenTex,toneMapped:false}));disp.position.set(0,3.35,-.885);g.add(disp);
+  drawScreen(0);
+  const kb=box(2.6,.06,.8,new THREE.MeshStandardMaterial({color:0x0e2226,roughness:.7}));kb.position.set(-.2,1.35,.4);g.add(kb);
+  const kl=box(2.6,.01,.02,glow(CY,.6));kl.position.set(-.2,1.33,.81);g.add(kl);
+  const ms=box(.35,.08,.55,metal2);ms.position.set(1.7,1.36,.45);g.add(ms);
+  const tower=box(1,2.3,2.2,metal);tower.position.set(4.6,1.15,-.2);g.add(tower);
+  const strip=box(.04,1.8,.04,glow(CY));strip.position.set(4.1,1.2,.91);g.add(strip);
+  for(let i=0;i<3;i++){const fan=new THREE.Mesh(new THREE.TorusGeometry(.25,.03,8,24),glow(ICE,.6));fan.position.set(4.6,.55+i*.6,.91);g.add(fan)}
+  shield=new THREE.Group();const ring=new THREE.Mesh(new THREE.TorusGeometry(.8,.06,10,60),glow(CY));const core=box(.55,.45,.2,glow(CY));const arc=new THREE.Mesh(new THREE.TorusGeometry(.2,.06,8,20,Math.PI),glow(CY));arc.position.y=.25;shield.add(ring,core,arc);shield.position.set(-4.3,3.9,-.6);g.add(shield);
+  const l=new THREE.PointLight(CY,22,12);l.position.set(0,3.4,2.5);g.add(l);
+  scene.add(g);g.updateMatrixWorld(true);disp.getWorldPosition(screenCenter);
+}
+function drawScreen(state){
+  const c=screenCtx,W=1024,H=576;c.fillStyle='#071c21';c.fillRect(0,0,W,H);
+  c.strokeStyle='rgba(63,224,255,.25)';c.lineWidth=2;c.strokeRect(24,24,W-48,H-48);if(state>0){if(screenTex)screenTex.needsUpdate=true;return}
+  c.fillStyle='#DCEFF2';c.font='700 46px Sora, sans-serif';c.fillText(state>0?'Paquet livré':'Connexion sécurisée',72,120);
+  const rows=[['Identité vérifiée (MFA)',state>=0],['Appareil conforme (Intune)',state>=0],['Accès conditionnel validé',state>=0],['Page affichée',state>0]];
+  c.font='500 34px Inter, sans-serif';
+  rows.forEach(([t,ok],i)=>{const y=210+i*84;c.fillStyle=ok?'#3FE0FF':'#3a5a60';c.beginPath();c.arc(96,y-12,16,0,7);c.fill();c.fillStyle=ok?'#DCEFF2':'#5d7d82';c.fillText(t,136,y)});
+  if(screenTex)screenTex.needsUpdate=true;
+}
+
+// Packet
+const packet=new THREE.Group();
+packet.add(new THREE.Mesh(new THREE.SphereGeometry(.2,16,16),glow(0xBFF7FF)));
+{const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d'),gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(140,240,255,1)');gr.addColorStop(.3,'rgba(63,224,255,.5)');gr.addColorStop(1,'rgba(63,224,255,0)');x.fillStyle=gr;x.fillRect(0,0,128,128);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));sp.scale.set(2.2,2.2,1);packet.add(sp)}
+const pl=new THREE.PointLight(CY,12,9);packet.add(pl);scene.add(packet);
+const TR=40,trailPos=new Float32Array(TR*3);const trailG=new THREE.BufferGeometry();trailG.setAttribute('position',new THREE.BufferAttribute(trailPos,3));
+const trail=new THREE.Points(trailG,new THREE.PointsMaterial({color:CY,size:.12,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false}));scene.add(trail);
+
+// Where the packet rests, and where the camera sits, at each step
+const GATE=C[2].clone().add(V(0,2.56,0));
+const P=[C[0].clone().add(V(2.6,3.2,2.2)),C[1].clone().add(V(-2,4.4,3.4)),GATE.clone().add(V(0,0,.4)),C[3].clone().add(V(0,1.8,0)),screenCenter.clone().add(V(2.4,1.4,.4)),C[4].clone().add(V(1.6,1.7,.9))];
+const side=mobile?0:1;
+const K=[
+ {p:C[0].clone().add(V(9,4.5,14)),l:C[0].clone().add(V(-4*side,3,0))},
+ {p:C[1].clone().add(V(4,2,19)),l:C[1].clone().add(V(5.5*side,0,0))},
+ {p:C[2].clone().add(V(9,3.5,22)),l:C[2].clone().add(V(-6*side,2.5,0))},
+ {p:C[3].clone().add(V(-5,13,17)),l:C[3].clone().add(V(7.5*side,0,0))},
+ {p:C[4].clone().add(V(3.8,4.2,8.6)),l:C[4].clone().add(V(-2.4*side,2.8,0))},
+ {p:screenCenter.clone().add(V(0,.05,3.7)),l:screenCenter.clone()}
+];
+
+// Long cables between scenes: server to Internet, network to computer
+const CAB=new THREE.CatmullRomCurve3([V(1.3,.35,.9),V(4,.35,5),V(10,.5,7),V(18,2,0),V(26,4,-18),V(34,4,-32),V(39,3.5,-41)]);
+const NET=new THREE.CatmullRomCurve3([C[3].clone().add(V(1.5,.8,-1)),C[3].clone().add(V(4,.15,-6)),V(-28,-3.4,-222),V(-16,-1.8,-244),V(-6,-.4,-260),C[4].clone().add(V(4.1,.3,-1.2))]);
+for(const [c,r] of [[CAB,.5],[NET,.3]]){
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(c,240,r,16),new THREE.MeshBasicMaterial({color:CY,transparent:true,opacity:.12,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false})));
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(c,240,r*.18,6),glow(CY,.5)));
+  const L=c.getLength(),n=Math.floor(L/2.2);
+  for(let i=1;i<n;i++){const u=i/n,pt=c.getPointAt(u),tg=c.getTangentAt(u);const ring=new THREE.Mesh(new THREE.TorusGeometry(r,.025,6,32),glow(i%4?CY:ICE,.8));ring.position.copy(pt);ring.quaternion.setFromUnitVectors(V(0,0,1),tg);scene.add(ring)}
+  for(let i=0;i<10;i++){const pp=new THREE.Mesh(new THREE.SphereGeometry(r*.25,8,8),glow(ICE));scene.add(pp);pulses.push({p:pp,c,t:i/10,v:.04+Math.random()*.03,at:true})}
+}
+
+// Faint technical annotations: readable for those who look, ignorable for others
+function note(text,pos,face,w=4.6){
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=96;const x=cv.getContext('2d');
+  x.font='500 52px ui-monospace, Menlo, Consolas, monospace';x.fillStyle='rgba(160,225,235,.9)';x.textBaseline='middle';x.fillText(text,8,50);
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w*96/1024),new THREE.MeshBasicMaterial({map:t,transparent:true,opacity:.38,depthWrite:false}));
+  m.position.copy(pos);m.lookAt(face);scene.add(m);
+}
+[[0,'srv-01  uptime 214 j',V(-2,6.8,.5)],[0,'backup -> nas-01  ok',V(2.6,5.8,1)],
+ [1,'tls 1.3  certificat vérifié',V(-1,6.4,2)],[1,'dns  réponse falsifiée rejetée',V(3,-5.6,3)],
+ [2,'pass   tcp/443  -> lan',V(-1.5,6.4,1)],[2,'block  23 tentatives / min',V(3,7.2,1)],
+ [3,'vlan 10  serveurs',V(6,3.2,5)],[3,'vlan 20  postes',V(-6,3.2,-4)],[3,'inter-vlan  refusé',V(7,3.6,.5)],
+ [4,'intune  conforme',V(-3.8,5.6,-1.2),2.6],[4,'entra id  mfa ok',V(2.6,5.3,-1.2),2.6]
+].forEach(([i,t,o,w])=>note(t,C[i].clone().add(o),K[i].p,w));
+
+// Intro: a constellation that introduces Maxime, above the server room
+const CI=V(0,36,0);
+{
+  const g=new THREE.Group();g.position.copy(CI);
+  const n=mobile?900:1800,pos=new Float32Array(n*3),pts=[];
+  for(let i=0;i<n;i++){const u=Math.random()*Math.PI*2,v=Math.acos(2*Math.random()-1),r=6+Math.pow(Math.random(),.6)*7,p=V(Math.sin(v)*Math.cos(u)*r*1.5,Math.cos(v)*r*.7,Math.sin(v)*Math.sin(u)*r);pts.push(p);pos.set([p.x,p.y,p.z],i*3)}
+  const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.add(new THREE.Points(pg,new THREE.PointsMaterial({color:ICE,size:.09,transparent:true,opacity:.8,fog:false,blending:THREE.AdditiveBlending,depthWrite:false})));
+  const seg=[];const hub=pts.slice(0,mobile?120:220);
+  hub.forEach((a,i)=>{let c=0;for(let j=i+1;j<hub.length&&c<3;j++){if(a.distanceTo(hub[j])<3.4){seg.push(a.x,a.y,a.z,hub[j].x,hub[j].y,hub[j].z);c++}}});
+  const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(seg,3));
+  g.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:CY,transparent:true,opacity:.22,fog:false,blending:THREE.AdditiveBlending,depthWrite:false})));
+  for(let i=0;i<14;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(.12,10,10),glow(i%3?CY:ICE));s.position.copy(hub[i*7]);g.add(s);blinkers.push({m:s,s:i,f:.6+Math.random()})}
+  scene.add(g);intro=g;
+}
+
+// Camera routes for each transition
+const cr=pts=>new THREE.CatmullRomCurve3(pts,false,'centripetal');
+const route=[
+ cr([K[0].p,V(7,2.2,9),...[.08,.16,.26,.38,.5,.62,.74,.86,.96].map(u=>CAB.getPointAt(u)),V(41,6,-38),K[1].p]),
+ null,
+ cr([K[2].p,GATE.clone().add(V(2,0,9)),GATE.clone().add(V(0,0,3)),GATE.clone(),GATE.clone().add(V(0,-.3,-7)),C[3].clone().add(V(10,9,32)),K[3].p]),
+ cr([K[3].p,C[3].clone().add(V(1,3,3)),...[.06,.18,.32,.46,.6,.74,.86].map(u=>NET.getPointAt(u).add(V(0,.9,0))),C[4].clone().add(V(7,2.6,4)),K[4].p]),
+ null
+];
+const SK=[{p:CI.clone().add(V(0,1,30)),l:CI.clone().add(V(-9*side,0,0))},...K];
+const SP=[CI.clone(),...P];
+const SR=[cr([SK[0].p,CI.clone().add(V(8,-2,14)),CI.clone().add(V(10,-12,10)),V(14,14,22),K[0].p]),...route];
+const flash=document.getElementById('flash');
+const mW=V(0,0,0),q1=V(0,0,0),q2=V(0,0,0);
+function place(cur,outP,outL,outK){
+  const k=Math.min(5,Math.floor(cur)),f=cur-k,e=ss(.42,1,f),kk=k+1;let fl=0;
+  if(e<=0){outP.copy(SK[k].p);outL.copy(SK[k].l);outK.copy(SP[k])}
+  else if(SR[k]){const r=SR[k],a=1-ss(0,.14,e),b=ss(.84,1,e);
+    r.getPointAt(e,outP);r.getPointAt(Math.min(1,e+.03),outL);outL.lerp(SK[k].l,a).lerp(SK[kk].l,b);
+    r.getPointAt(Math.min(1,e+.06),outK);outK.lerp(SP[k],a).lerp(SP[kk],b);}
+  else if(k===2){marker.getWorldPosition(mW);const n=markerN;
+    if(e<.62){const u=ss(0,.62,e);q1.copy(mW).addScaledVector(n,.5);outP.lerpVectors(K[1].p,q1,u*u*(2-u));outL.lerpVectors(K[1].l,mW,ss(0,.3,e));outK.lerpVectors(P[1],mW,ss(0,.5,e))}
+    else{const u=ss(.6,1,e);q2.copy(C[2]).add(V(0,3,48));outP.lerpVectors(q2,K[2].p,u);outL.lerpVectors(GATE,K[2].l,u);outK.lerpVectors(GATE.clone().add(V(0,0,16)),P[2],u)}
+    fl=.75*Math.max(0,1-Math.abs(e-.61)/.045)}
+  else{outP.lerpVectors(SK[k].p,SK[kk].p,e);outL.lerpVectors(SK[k].l,SK[kk].l,e);outK.lerpVectors(SP[k],SP[kk],e)}
+  flash.style.opacity=fl;return e;
+}
+// UI hooks
+const cards=[...document.querySelectorAll('.card')];const scrim=document.getElementById('scrim');
+let H=innerHeight*1.6,target=0,cur=0,mx=0,my=0,lastState=-1;
+const readScroll=()=>{target=Math.min(6,Math.max(0,scrollY/H))};
+addEventListener('scroll',readScroll,{passive:true});
+addEventListener('pointermove',e=>{mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1},{passive:true});
+
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,cam));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.85,.55,.55);composer.addPass(bloom);
+composer.addPass(new OutputPass());
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);H=innerHeight*1.6;readScroll()});
+
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const clock=new THREE.Clock();const tmpP=V(0,0,0),tmpL=V(0,0,0),tmpK=V(0,0,0),look=V(0,0,0);
+readScroll();cur=target;
+document.fonts&&document.fonts.ready.then(()=>{lastState=-1});
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+  cur+=(target-cur)*(reduce?1:Math.min(1,dt*5));
+  const e=place(cur,tmpP,tmpL,tmpK),par=1-Math.sin(Math.PI*e);
+  cam.position.set(tmpP.x+mx*.6*par,tmpP.y-my*.4*par,tmpP.z);look.lerp(tmpL,reduce||e>0?1:.2);if(t<.1)look.copy(tmpL);cam.lookAt(look);
+  packet.position.copy(tmpK);packet.scale.setScalar(cur<.5?.6:e>0?.4:1);pl.intensity=e>0?4:12;if(!reduce&&e<=0)packet.position.y+=Math.sin(t*2)*.08;
+  trailPos.copyWithin(3,0,(TR-1)*3);trailPos[0]=packet.position.x;trailPos[1]=packet.position.y;trailPos[2]=packet.position.z;trailG.attributes.position.needsUpdate=true;
+  // cards and steps
+  cards.forEach((c,i)=>{const l=cur-i,o=Math.max(0,Math.min(1,(l+.3)/.25,(i===6?9:(.5-l)/.12)));c.style.opacity=o;c.classList.toggle('vis',o>.5)});
+  const on=Math.min(6,Math.round(cur));const sc=['l','l','r','l','r','l','c'][on];if(scrim.className!==sc)scrim.className=sc;
+  const st=cur>5.6?1:0;if(st!==lastState){drawScreen(st);lastState=st}
+  // ambient life
+  if(!reduce){
+    blinkers.forEach(b=>{b.m.visible=Math.sin(t*b.f+b.s)>-.6});
+    globe.userData.ring.rotation.z=t*.25;shield.rotation.y=t*.8;intro.rotation.y=t*.03;
+    marks.forEach((m,i)=>{const s=1+.25*Math.sin(t*3+i*1.5);m.scale.set(s,s,s)});
+    pulses.forEach(p=>{p.t+=dt*p.v;if(p.t>(p.max||1))p.t=0;p.at?p.c.getPointAt(p.t,p.p.position):p.c.getPoint(p.t,p.p.position)});
+    redArcs.forEach((m,i)=>{m.opacity=.22+.2*Math.sin(t*3+i*1.7)});
+    {const m=new THREE.Matrix4();legit.userData.p.forEach((p,i)=>{p.z-=p.v*dt;if(p.z<-15)p.z=25;m.makeTranslation(p.x,p.y,p.z);legit.setMatrixAt(i,m)});legit.instanceMatrix.needsUpdate=true}
+    {const u=intruder.userData;u.z-=dt*2.2;if(u.z<.3){wallMats[1].opacity=.45;u.z=5}intruder.position.z=u.z;intruder.material.opacity=1;wallMats[1].opacity=Math.max(.08,wallMats[1].opacity-dt*.8)}
+    const m=new THREE.Matrix4();let hit=0;
+    threats.userData.p.forEach((p,i)=>{p.z-=p.v*dt;if(p.z<1.3){hit=Math.max(hit,1);impactL.position.set(p.x,p.y,1.6);resetThreat(i)}m.makeTranslation(p.x,p.y,p.z);threats.setMatrixAt(i,m)});
+    threats.instanceMatrix.needsUpdate=true;
+    shieldMat.opacity=Math.max(shieldMat.opacity-dt*1.2,hit*.035);impactL.intensity=Math.max(impactL.intensity-dt*60,hit*14);
+  }
+  composer.render();
+  requestAnimationFrame(frame);
+}
+frame();
+const ld=document.getElementById('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),700);
+</script>
+</body>
+</html>

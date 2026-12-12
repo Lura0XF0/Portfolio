@@ -1,0 +1,42 @@
+---
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { META } from '../content/site';
+
+interface Props { title?: string; description?: string; path?: string; withStage?: boolean }
+const { title = META.title, description = META.description, path = '/', withStage = false } = Astro.props;
+const url = new URL(path, META.url).href;
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#061316" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={`${META.url}/og.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    {withStage && <canvas class="stage" aria-hidden="true" tabindex="-1"></canvas>}
+    {withStage && <div class="stage-flash" aria-hidden="true"></div>}
+    {withStage && <div class="stage-loader" aria-hidden="true"></div>}
+    <Header home={path === '/'} />
+    <slot />
+    <Footer />
+    <script>
+      import '../scripts/main';
+    </script>
+  </body>
+</html>
