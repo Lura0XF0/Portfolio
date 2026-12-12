@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { FADE, REST_END, progressFromScroll, restScrollY, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
+
+const tops = [0, 2400, 4800, 7200, 9600, 12000, 14400];
+
+describe('progressFromScroll', () => {
+  it('maps scroll positions to 0..6', () => {
+    expect(progressFromScroll(0, tops)).toBe(0);
+    expect(progressFromScroll(1200, tops)).toBe(0.5);
+    expect(progressFromScroll(14400, tops)).toBe(6);
+  });
+  it('is clamped', () => {
+    expect(progressFromScroll(99999, tops)).toBe(6);
+    expect(progressFromScroll(-50, tops)).toBe(0);
+  });
+});
+
+it('restScrollY is the section top', () => {
+  expect(restScrollY(3, tops)).toBe(7200);
+});
+
+describe('textOpacity', () => {
+  it('is fully visible at rest', () => {
+    expect(textOpacity(2, 2)).toBe(1);
+    expect(textOpacity(2, 2 + REST_END - FADE)).toBe(1);
+    expect(textOpacity(6, 6)).toBe(1);
+  });
+  it('is gone when the transition starts and before the section', () => {
+    expect(textOpacity(2, 2 + REST_END)).toBe(0);
+    expect(textOpacity(2, 1.5)).toBe(0);
+  });
+  it('is already fully visible a hair before rest (sub-pixel scroll positions)', () => {
+    expect(textOpacity(2, 2 - 0.005)).toBe(1);
+  });
+  it('fades in just before the section', () => {
+    const o = textOpacity(2, 2 - FADE / 2);
+    expect(o).toBeGreaterThan(0);
+    expect(o).toBeLessThan(1);
+  });
+});
+
+describe('transitionPhase', () => {
+  it('is at rest during reading', () => {
+    expect(transitionPhase(2.2)).toEqual({ from: 2, t: 0 });
+    expect(transitionPhase(3)).toEqual({ from: 3, t: 0 });
+    expect(transitionPhase(6)).toEqual({ from: 6, t: 0 });
+  });
+  it('moves strictly between rest points', () => {
+    const t = transitionPhase(2.7).t;
+    expect(t).toBeGreaterThan(0);
+    expect(t).toBeLessThan(1);
+  });
+  it('is increasing over the transition', () => {
+    let last = -1;
+    for (let p = 2 + REST_END; p < 3; p += 0.01) {
+      const { from, t } = transitionPhase(p);
+      expect(from).toBe(2);
+      expect(t).toBeGreaterThanOrEqual(last);
+      last = t;
+    }
+  });
+});
+
+describe('scrollYForProgress', () => {
+  it('is the inverse of progressFromScroll', async () => {
+    const { scrollYForProgress } = await import('../../src/scripts/scroll/progress');
+    for (const p of [0, 0.3, 2, 2.75, 6]) expect(progressFromScroll(scrollYForProgress(p, tops), tops)).toBeCloseTo(p, 6);
+  });
+});
