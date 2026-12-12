@@ -1,0 +1,10 @@
+---
+import type { Experience } from '../content/site';
+interface Props { item: Experience }
+const { item } = Astro.props;
+---
+<div class="experience">
+  <h3>{item.title}</h3>
+  {item.context && <p class="context">{item.context}</p>}
+  <ul class="points">{item.points.map((p) => <li>{p}</li>)}</ul>
+</div>

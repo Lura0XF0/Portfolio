@@ -1,0 +1,13 @@
+---
+import Section from '../Section.astro';
+import Experience from '../Experience.astro';
+import Tools from '../Tools.astro';
+import { AKELION } from '../../content/site';
+---
+<Section id="akelion" side="right">
+  <h2 id="akelion-titre">Akelion</h2>
+  <p>{AKELION.role}</p>
+  <ul class="points">{AKELION.points.map((p) => <li>{p}</li>)}</ul>
+  <Experience item={AKELION.erp} />
+  <Tools groups={[AKELION.tools]} />
+</Section>

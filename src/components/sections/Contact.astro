@@ -1,0 +1,15 @@
+---
+import Section from '../Section.astro';
+import EmailLink from '../EmailLink.astro';
+import { CONTACT, LINKS } from '../../content/site';
+---
+<Section id="contact" side="center">
+  <h2 id="contact-titre">Contact</h2>
+  <p>{CONTACT.sentence}</p>
+  <EmailLink class="email-link" />
+  <div class="actions">
+    <a class="button button--primary" href={LINKS.linkedin} rel="noopener noreferrer">LinkedIn</a>
+    <a class="button" href={LINKS.github} rel="noopener noreferrer">GitHub</a>
+    <a class="button" href={LINKS.cv} download>Télécharger mon CV</a>
+  </div>
+</Section>

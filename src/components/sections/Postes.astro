@@ -1,0 +1,10 @@
+---
+import Section from '../Section.astro';
+import Tools from '../Tools.astro';
+import { POSTES } from '../../content/site';
+---
+<Section id="postes" side="right">
+  <h2 id="postes-titre">Postes et identités</h2>
+  <ul class="points">{POSTES.points.map((p) => <li>{p}</li>)}</ul>
+  <Tools groups={[POSTES.tools]} />
+</Section>

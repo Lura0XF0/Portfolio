@@ -1,0 +1,12 @@
+---
+import type { SectionId, Side } from '../content/site';
+interface Props { id: SectionId; side: Side; labelledBy?: string }
+const { id, side, labelledBy = `${id}-titre` } = Astro.props;
+---
+<section id={id} class={`section section--${id}`} data-side={side} aria-labelledby={labelledBy}>
+  <div class="section__sticky">
+    <div class="section__text">
+      <slot />
+    </div>
+  </div>
+</section>

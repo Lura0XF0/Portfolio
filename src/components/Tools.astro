@@ -1,0 +1,9 @@
+---
+import type { ToolGroup } from '../content/site';
+interface Props { groups: ToolGroup[] }
+---
+<dl class="tools">
+  {Astro.props.groups.map((g) => (
+    <div><dt>{g.label}</dt><dd>{g.items.join(', ')}</dd></div>
+  ))}
+</dl>

@@ -1,0 +1,8 @@
+---
+import { EMAIL } from '../content/site';
+interface Props { class?: string; label?: string }
+const { class: className, label } = Astro.props;
+---
+{label
+  ? <a class={className} data-email data-keep-text data-u={EMAIL.user} data-d={EMAIL.reversedDomain}>{label}</a>
+  : <a class={className} data-email data-u={EMAIL.user} data-d={EMAIL.reversedDomain}>maxime.lubrano [arobase] hotmail [point] fr</a>}
