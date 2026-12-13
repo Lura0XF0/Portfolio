@@ -258,3 +258,24 @@ describe('le parcours complet', () => {
     expect(worst, `p=${at.toFixed(3)}`).toBeLessThan(6.5); // the steepest: leaving the cable under the sea
   });
 });
+
+describe('la plongée vers la France', () => {
+  it('garde la France à l’endroit : le haut de l’écran ne tourne jamais vite', async () => {
+    const { Vector3, Matrix4 } = await import('three');
+    const { earthToFirewall, CUT } = await import('../../src/three/transitions');
+    const { createEarth } = await import('../../src/three/scenes/earth');
+    const { createFirewall } = await import('../../src/three/scenes/firewall');
+    const from = createEarth('high').key('left', 'high'); const to = createFirewall('high').key('left', 'high');
+    const move = earthToFirewall();
+    const out = { position: new Vector3(), target: new Vector3() } as { position: InstanceType<typeof Vector3>; target: InstanceType<typeof Vector3>; up?: InstanceType<typeof Vector3> };
+    const m = new Matrix4(); let prev: InstanceType<typeof Vector3> | null = null; let worst = 0;
+    for (let t = 0; t <= CUT - 0.13; t += 0.002) {
+      out.up = undefined; move(t, from, to, out);
+      m.lookAt(out.position, out.target, out.up ?? new Vector3(0, 1, 0));
+      const screenUp = new Vector3().setFromMatrixColumn(m, 1);
+      if (prev) worst = Math.max(worst, prev.angleTo(screenUp) * 180 / Math.PI);
+      prev = screenUp;
+    }
+    expect(worst).toBeLessThan(3);
+  });
+});

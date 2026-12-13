@@ -140,11 +140,13 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const time = clock.elapsedTime;
+    key.up = undefined;
     const { veil } = route.sample(progress, key);
     const resting = progress - Math.floor(progress) < 0.4;
     parallax += ((resting && tier === 'high' ? 1 : 0) - parallax) * Math.min(1, dt * 3);
     camera.position.set(key.position.x + pointer.x * 0.18 * parallax, key.position.y - pointer.y * 0.1 * parallax, key.position.z);
     look.copy(key.target);
+    if (key.up) camera.up.copy(key.up); else camera.up.set(0, 1, 0);
     camera.lookAt(look);
     fiber.update(time, camera.position);
     lan.update(time, camera.position);

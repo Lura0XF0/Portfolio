@@ -9,7 +9,8 @@ export type { QualityTier };
 export interface Ambience { background: Color; fog: number }
 
 /** Where the camera sits and what it looks at. */
-export interface CameraKey { position: Vector3; target: Vector3 }
+/** `up`: the camera's up, when it must not be the world's (looking straight down at France). */
+export interface CameraKey { position: Vector3; target: Vector3; up?: Vector3 }
 
 export interface SceneModule {
   id: SectionId;

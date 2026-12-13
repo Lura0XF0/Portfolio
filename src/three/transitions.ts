@@ -119,6 +119,9 @@ const FRANCE_LOW = 10;
 export function earthToFirewall(): Transition {
   const france = geoToWorld(...FRANCE_LAT_LON, 0, FRANCE_SPIN);
   const up = france.clone().sub(EARTH_CENTER).normalize();
+  // Looking down at France, the screen's up turns to the north: France stays the right way up.
+  const north = geoToWorld(FRANCE_LAT_LON[0] + 0.5, FRANCE_LAT_LON[1], 0, FRANCE_SPIN).sub(france).normalize();
+  const screenUp = new Vector3();
   const dir = new Vector3(); const dir0 = new Vector3(); const start = new Vector3();
   return (t, from, to, out) => {
     if (t <= CUT) {
@@ -130,6 +133,7 @@ export function earthToFirewall(): Transition {
       dir.copy(dir0).lerp(up, smooth(0, 0.85, s)).normalize();
       out.position.copy(EARTH_CENTER).addScaledVector(dir, EARTH_RADIUS + alt);
       out.target.lerpVectors(from.target, france, smooth(0, 0.6, s));
+      out.up = screenUp.set(0, 1, 0).lerp(north, smooth(0, 0.7, s)).normalize();
       return smooth(CUT - 0.12, CUT, t);
     }
     const s = (t - CUT) / (1 - CUT);
