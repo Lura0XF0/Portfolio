@@ -4,8 +4,8 @@ import Experience from '../Experience.astro';
 import Tools from '../Tools.astro';
 import { INFRA } from '../../content/site';
 ---
-<Section id="infra" side="left">
-  <h2 id="infra-titre">Infrastructure et serveurs</h2>
+<Section id="infra" side="center">
+  <h2 slot="title" id="infra-titre">Infrastructure et serveurs</h2>
   <div class="experiences">{INFRA.experiences.map((e) => <Experience item={e} />)}</div>
   <Tools groups={[INFRA.tools]} />
 </Section>

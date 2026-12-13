@@ -1,13 +1,15 @@
 :root {
   color-scheme: dark;
-  /* Palette du document de conception (§ 7). Le rouge est réservé au décor 3D. */
-  --c-bg: #061316;
-  --c-ink: #dceff2;
-  --c-ink-2: #8fb3b8;
-  --c-accent: #3fe0ff;
-  --c-on-accent: #04181c;
-  --c-line: rgb(220 239 242 / 0.16);
-  --c-scrim: 6 19 22; /* fond, en composantes RVB pour les dégradés */
+  /* Palette sobre (révision du 12/12) : graphite et sauge. Le décor 3D garde ses vraies couleurs.
+     Le fond est aussi lu par la scène 3D (fond et brouillard). */
+  --c-bg: #111413;
+  --c-ink: #e6e8e4;
+  --c-ink-2: #9ca39d;
+  --c-accent: #9fbba6;
+  --c-on-accent: #0f1612;
+  --c-line: rgb(230 232 228 / 0.14);
+  --c-scrim: 17 20 19; /* fond, en composantes RVB pour les dégradés */
+  --c-glass: 32 36 34; /* teinte du verre dépoli des fenêtres */
 
   --f-display: 'Sora Variable', 'Sora', system-ui, sans-serif;
   --f-text: 'Inter Variable', 'Inter', system-ui, sans-serif;

@@ -4,7 +4,7 @@ import EmailLink from '../EmailLink.astro';
 import { CONTACT, LINKS } from '../../content/site';
 ---
 <Section id="contact" side="center">
-  <h2 id="contact-titre">Contact</h2>
+  <h2 slot="title" id="contact-titre">Contact</h2>
   <p>{CONTACT.sentence}</p>
   <EmailLink class="email-link" />
   <div class="actions">

@@ -3,8 +3,8 @@ import Section from '../Section.astro';
 import Experience from '../Experience.astro';
 import { FORMATION, LANGUAGES } from '../../content/site';
 ---
-<Section id="formation" side="left">
-  <h2 id="formation-titre">Formation</h2>
+<Section id="formation" side="center">
+  <h2 slot="title" id="formation-titre">Formation</h2>
   <div class="experiences">
     {FORMATION.map((f) => <Experience item={f} />)}
     <div class="experience">

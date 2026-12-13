@@ -271,7 +271,7 @@ Réglages (`quality.ts`) : `high` = densité de pixels ≤ 1.75, constellation 1
 - [ ] **Étape 6 :** `npm run build && npm run test && npm run e2e && npm run capture`. Attendu : tout réussit, 26 fichiers créés.
 - [ ] **Porte puis commit :** je te montre l'accueil sur ordinateur et mobile ; commit `feat: scène 3D de base, paquet, constellation et repli`.
 
-### Tâche 5 : Modèles Blender
+### Tâche 5 : Modèles Blender (remplacée par la révision R, en fin de document)
 
 **Fichiers :**
 - Créer : `assets-src/blender/{server-rack,firewall-wall,network,desk}.blend`, `assets-src/models/*.glb`, `scripts/optimize-models.mjs`, `public/models/*.glb`
@@ -291,7 +291,7 @@ Style commun : volumes simples biseautés, peu de polygones, métal sombre bleut
 - [ ] **Étape 4 :** `npm run models && npm run test`. Attendu : réussite.
 - [ ] **Porte puis commit :** captures des quatre modèles ; commit `feat: modèles Blender`.
 
-### Tâche 6 : Salle serveur, globe, transitions 1 et 2
+### Tâche 6 : Salle serveur, globe, transitions 1 et 2 (remplacée par la révision R)
 
 **Fichiers :**
 - Créer : `src/three/scenes/serverRoom.ts`, `src/three/scenes/globe.ts`
@@ -307,7 +307,7 @@ Décor : salle serveur avec plusieurs baies (instances du GLB), voyants vivants,
 - [ ] **Étape 3 :** `npm run build && npm run e2e && npm run capture`. Attendu : réussite.
 - [ ] **Porte puis commit :** captures sections 0 à 2 et transitions 0-1 et 1-2, ordinateur et mobile ; commit `feat: salle serveur, globe et transitions 1-2`.
 
-### Tâche 7 : Pare-feu, réseau interne, transitions 3 et 4
+### Tâche 7 : Pare-feu, réseau interne, transitions 3 et 4 (remplacée par la révision R)
 
 **Fichiers :**
 - Créer : `src/three/scenes/firewall.ts`, `src/three/scenes/network.ts`
@@ -323,7 +323,7 @@ Décor : pare-feu, trafic légitime en flux continu par la porte (instances), te
 - [ ] **Étape 3 :** `npm run build && npm run e2e && npm run capture`. Attendu : réussite.
 - [ ] **Porte puis commit :** captures sections 3-4 et transitions 2-3 et 3-4 ; commit `feat: pare-feu, réseau et transitions 3-4`.
 
-### Tâche 8 : Bureau, transitions 5 et 6, clins d'œil
+### Tâche 8 : Bureau, transitions 5 et 6, clins d'œil (remplacée par la révision R)
 
 **Fichiers :**
 - Créer : `src/three/scenes/desk.ts`, `src/three/notes.ts`
@@ -359,6 +359,35 @@ Clins d'œil, en monospace, opacité ≤ 0.35, petits, jamais au-dessus du texte
 - [ ] **Étape 4 :** vérifier sur le site en ligne : securityheaders.com et Mozilla Observatory à A ou A+, aucune violation CSP en console, les 26 captures refaites sur l'URL de production.
 
 ---
+
+## Révision R du 12/12 au soir : décors réalistes (spec § 14)
+
+Les tâches 5 à 8 ont été faites puis refusées sur le fond : modèles trop proches du prototype. Leur code a été jeté sur demande de Maxime (12/12 au soir) ; le moteur de transitions et le test des ancres sont réécrits à partir de R2. Ce qui reste : le chargement des modèles par scène, les outils Blender, le correctif de rotation du téléphone, le fondu du dégradé de lecture. Le budget 3D passe à 9 Mo sur ordinateur et 5 Mo sur mobile, chargés scène par scène (§ 14.2). Les contraintes globales « texte côté opposé à la scène » et « palette limitée au cyan » sont levées par le § 14.
+
+Chaque tâche R se termine par une porte de validation avec captures, puis un commit.
+
+### R1 : Mise en page au centre et fond atténué
+Texte au milieu selon la piste choisie (§ 14.4), décor en fond à opacité réduite, palette élargie aux vraies couleurs. Tests : le texte de chaque section est centré (écart au centre < 5 % de la largeur), contraste ≥ 4.5:1 mesuré par axe sur les captures, mobile lisible à 360 px. Skill frontend-design pour le dessin.
+
+### R2 : Serveur de face, accueil et fibre optique
+Modèle Blender ultra détaillé d'un serveur en rack vu de face (disques, grilles, poignées, ports), textures cuites en WebP. Voyants multicolores animés (activité disque irrégulière, état, réseau). Accueil : gros plan flou sur les voyants, recul à la transition 1. Câble fibre réaliste qui sort du serveur ; transition 2 à l'intérieur (cœur de verre, impulsions). Tests : ancres du modèle, caméra dans le cœur de la fibre pendant la transition, poids des fichiers de la scène.
+
+### R3 : La Terre
+Sphère texturée (jour, nuit, nuages, relief) avec atmosphère en shader, textures NASA libres de droits en 2K (ordinateur) et 1K (mobile). Liaisons légitimes et faux serveurs repris en couleur. Transition 3 : zoom sur un point précis du globe, traversée, arrivée face au pare-feu. Tests : poids des textures, repère sur la Terre atteint avant le flash. Ajout du 13/12 (Maxime) : la fibre est un câble sous-marin ; à la fin de la transition 2, la caméra sort du câble au fond de l'eau, remonte à travers la mer puis recule jusqu'à voir la Terre entière.
+
+### R4 : Pare-feu et tri des requêtes
+Boîtier pare-feu en rack, générique et détaillé. Au-dessus, un tableau en hologramme : les requêtes arrivent, partent dans la voie « accepté » ou « refusé ». Transition 4 : la caméra entre dans la voie « accepté » et en ressort dans le réseau. Tests : la caméra traverse la voie « accepté » et jamais la voie « refusé ».
+
+### R5 : Switch, ordinateurs et VLAN
+Switch 48 ports détaillé avec câbles branchés, plusieurs ordinateurs détaillés à côté. Échanges animés entre eux ; ceux qui traversent les VLAN sont bloqués. Câble réseau réaliste jusqu'au poste ; transition 5 à l'intérieur (paires torsadées colorées). Tests : caméra dans la gaine pendant la transition.
+
+### R6 : Le poste, ses fenêtres et Contact
+Poste détaillé (écran, tour, clavier, souris). L'écran affiche un bureau générique avec des fenêtres ouvertes et animées. Transition 6 : zoom sur le poste. Sur Contact, les fenêtres se ferment une à une, puis une fenêtre s'ouvre : c'est la section Contact en vrai HTML, alignée sur l'écran 3D. Tests : la fenêtre Contact est du HTML accessible, cliquable et alignée sur l'écran (écart < 2 %) ; aucune fenêtre 3D ouverte une fois sur Contact.
+
+### R7 : Mobile, performance et passe finale (ex-tâche 9)
+Budgets du § 14.2 vérifiés par test, Lighthouse ordinateur ≥ 90, relecture des 26 captures.
+
+### R8 : Mise en ligne (ex-tâche 10), inchangée.
 
 ## Questions ouvertes (à trancher avant ou pendant l'exécution)
 

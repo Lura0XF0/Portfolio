@@ -210,3 +210,42 @@ C'est un fichier HTML autonome (Three.js depuis un CDN, modèles faits de formes
 
 - **CV PDF** : récupérer le fichier actuel de `maximelubrano.fr/cv.pdf` et vérifier qu'il mentionne bien le poste chez Akelion.
 - **Domaine** : identifier où est géré le DNS de `maximelubrano.fr` pour le rattacher à Cloudflare Pages.
+
+## 14. Révision du 12/12 au soir : des décors réalistes (prime sur les §§ 6, 7, 10 et 11 là où ils diffèrent)
+
+Maxime a vu le premier passage complet. Verdict : les modèles reprennent trop le prototype, qui n'était qu'un fil directeur. **Tous les décors sont à refaire**, beaucoup plus détaillés et plus propres. Ce qui reste valable : le vrai HTML, le moteur de scroll (caméra à l'arrêt pendant la lecture, transition entre les sections), la sécurité (CSP, rien depuis un CDN), le repli sans WebGL, les faits du § 4 corrigés par le CV.
+
+**Mise en page**
+- Le texte est **au milieu**, en général. Fini l'alternance gauche / droite.
+- La 3D est **en fond, à opacité réduite** (assombrie, légèrement adoucie derrière le texte) : le texte passe toujours devant et reste parfaitement lisible.
+- La présentation du texte doit être **plus recherchée et plus originale** qu'une colonne posée sur un dégradé (pistes en § 14.4).
+- **En couleurs** : la palette pétrole et cyan reste la base de l'ambiance, mais les décors prennent leurs vraies couleurs (Terre, voyants vert / orange / bleu / rouge, gaines de câbles, écrans).
+
+**Scènes (chaque modèle ultra détaillé)**
+- **Serveur** : un seul serveur vu de face, très détaillé (baies de disques, grilles, poignées, ports), animé avec des voyants de différentes couleurs qui clignotent comme sur un vrai serveur.
+- **Câbles** : de vrais câbles (gaine, connecteur). Quand la caméra rentre dedans, on voit l'intérieur : fibre optique (cœur de verre et impulsions de lumière) vers Internet, paires torsadées colorées pour le câble réseau.
+- **Internet** : la **vraie planète Terre** (textures de la NASA, libres de droits : jour, lumières des villes la nuit, nuages, atmosphère).
+- **Pare-feu** : un vrai boîtier de pare-feu (appareil réseau en rack, ports, voyants, sans marque). Au-dessus, une représentation qui **accepte ou refuse** les requêtes. Pendant la transition vers Réseau, la caméra **entre dans la voie « accepté »**.
+- **Réseau** : un vrai switch détaillé, avec à côté des ordinateurs détaillés qui échangent des informations ; certains échanges sont refusés (VLAN).
+- **Postes et identités** : la transition se fait en **zoomant sur un poste**. L'écran contient des **fenêtres ouvertes comme un vrai ordinateur**.
+- **Contact** : les fenêtres se ferment toutes, et **une fenêtre s'ouvre avec les contacts**. Cette fenêtre est du vrai HTML (lien e-mail, LinkedIn, GitHub, CV), posé exactement sur l'écran 3D.
+- **Accueil** (proposition de Claude) : le prototype est abandonné, constellation comprise. Proposition : un très gros plan flou sur les voyants du serveur (effet de profondeur de champ), puis la caméra recule et révèle le serveur pendant la première transition.
+
+### 14.1 Référence : fojcikdominik.com (analysé le 12/12)
+- Le site pèse environ **1,5 Mo** au premier affichage : 0,67 Mo de JavaScript (dont Three.js), 0,82 Mo d'images AVIF, aucun modèle 3D lourd, aucune vidéo.
+- Une bonne partie de la richesse vient d'**images détaillées affichées dans la 3D avec des effets de shader** (écran incurvé, grain, glitch), plus un nuage de points pour le visage. C'est la clé pour paraître très détaillé sans être lourd.
+
+### 14.2 Poids et faisabilité dans un navigateur
+- **Faisable**, à condition de charger **scène par scène** (seule la scène suivante se télécharge pendant la lecture) et de garder deux niveaux de qualité (ordinateur et mobile).
+- Méthode : modèles Blender détaillés mais optimisés (biseaux, détails fins dans les textures plutôt qu'en polygones), textures WebP cuites dans Blender (ombres de contact, émissions), instanciation des éléments répétés (disques, ports, touches).
+- Estimation : environ **2 Mo** avant que l'accueil s'anime, **7 à 9 Mo** pour tout le parcours sur ordinateur, **4 à 5 Mo** sur mobile (textures réduites). L'ancien budget de 3 Mo est remplacé par ces valeurs.
+- Le texte HTML s'affiche toujours en premier : l'objectif Lighthouse ≥ 90 sur ordinateur reste tenable, car la 3D se charge après.
+- Les compressions Draco et meshopt restent écartées (elles exigent WebAssembly, donc d'assouplir la CSP). On les réenvisage seulement si le budget est dépassé, avec l'accord de Maxime.
+
+### 14.3 Toujours interdit
+Les grands titres 3D qui expliquent le parcours. Les marques reconnaissables sur les appareils (boîtiers génériques). Les faux chiffres présentés comme des données. Les logos ou interfaces copiés d'un vrai système d'exploitation : le bureau est générique.
+
+### 14.4 Pistes pour le texte au milieu (à choisir par Maxime)
+- **A. Fenêtres** : chaque section s'ouvre comme une fenêtre translucide au centre (barre de titre discrète, verre dépoli au-dessus du décor). Le récit trouve sa fin sur Contact, où les fenêtres du vrai poste se ferment et la dernière s'ouvre. Recommandée : elle relie la mise en page au décor.
+- **B. Colonne éditoriale** : texte centré sans cadre, grand titre de section qui se compose lettre par lettre à l'arrivée, fond assombri en vignette au centre. Plus sobre.
+- **C. Fiche technique** : texte centré sur une grille fine, avec des repères de mesure discrets autour (coins, traits), comme une fiche d'équipement. Plus « ingénieur ».

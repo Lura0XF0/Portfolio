@@ -2,11 +2,22 @@
 import type { SectionId, Side } from '../content/site';
 interface Props { id: SectionId; side: Side; labelledBy?: string }
 const { id, side, labelledBy = `${id}-titre` } = Astro.props;
+// Every section but the welcome opens as a window in the middle of the screen; its title bar
+// carries the section heading. The window controls are decoration only.
+const windowed = id !== 'accueil';
 ---
 <section id={id} class={`section section--${id}`} data-side={side} aria-labelledby={labelledBy}>
   <div class="section__sticky">
-    <div class="section__text">
-      <slot />
-    </div>
+    {windowed ? (
+      <div class="section__text window">
+        <div class="window__bar">
+          <slot name="title" />
+          <span class="window__controls" aria-hidden="true"><i></i><i></i><i></i></span>
+        </div>
+        <div class="window__body"><slot /></div>
+      </div>
+    ) : (
+      <div class="section__text"><slot /></div>
+    )}
   </div>
 </section>

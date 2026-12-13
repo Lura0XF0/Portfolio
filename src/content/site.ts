@@ -7,12 +7,12 @@ export type Side = 'left' | 'right' | 'center';
 export interface SectionMeta { id: SectionId; menuLabel: string; side: Side }
 
 export const SECTIONS: SectionMeta[] = [
-  { id: 'accueil', menuLabel: 'Accueil', side: 'left' },
-  { id: 'akelion', menuLabel: 'Akelion', side: 'right' },
-  { id: 'formation', menuLabel: 'Formation', side: 'left' },
-  { id: 'securite', menuLabel: 'Sécurité réseau', side: 'right' },
-  { id: 'infra', menuLabel: 'Infrastructure', side: 'left' },
-  { id: 'postes', menuLabel: 'Postes et identités', side: 'right' },
+  { id: 'accueil', menuLabel: 'Accueil', side: 'center' },
+  { id: 'akelion', menuLabel: 'Akelion', side: 'center' },
+  { id: 'formation', menuLabel: 'Formation', side: 'center' },
+  { id: 'securite', menuLabel: 'Sécurité réseau', side: 'center' },
+  { id: 'infra', menuLabel: 'Infrastructure', side: 'center' },
+  { id: 'postes', menuLabel: 'Postes et identités', side: 'center' },
   { id: 'contact', menuLabel: 'Contact', side: 'center' },
 ];
 

@@ -11,6 +11,9 @@ export const BASE_URL = 'http://localhost:4321';
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
+  // The decor renders in software (SwiftShader) here, with every worker in parallel: a frame can hold
+  // the main thread for a long while. Waits are generous; the tests check behaviour, not speed.
+  expect: { timeout: 12000 },
   reporter: [['list']],
   use: { baseURL: BASE_URL, launchOptions: { executablePath, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } },
   projects: [

@@ -44,6 +44,8 @@ export function initScroll(doc: Document = document): void {
     texts.forEach((t, i) => {
       const o = textOpacity(i, current);
       t.style.opacity = String(o);
+      // The reading scrim behind the text fades with it, so no band crosses the screen mid-transition.
+      t.parentElement?.style.setProperty('--fade', String(o));
       t.style.pointerEvents = o < 0.5 ? 'none' : '';
     });
     const rounded = current.toFixed(2);
@@ -59,8 +61,17 @@ export function initScroll(doc: Document = document): void {
   ScrollTrigger.create({ trigger: doc.querySelector('main')!, start: 'top top', end: 'bottom bottom', onUpdate: render });
   // Keep the same place in the journey when the layout changes (resize, rotation).
   ScrollTrigger.addEventListener('refreshInit', () => { keep ??= current; });
+  // The browser clamps scrollY to the old page height as soon as the window resizes, before
+  // ScrollTrigger's debounced refresh: freeze the progress right away, and make sure a refresh follows.
+  let settle = 0;
+  addEventListener('resize', () => {
+    keep ??= current;
+    clearTimeout(settle);
+    settle = window.setTimeout(() => { if (keep !== null) ScrollTrigger.refresh(); }, 600);
+  });
   ScrollTrigger.addEventListener('refresh', () => {
     measure();
+    lenis.resize(); // Lenis re-measures lazily; without this the jump is clamped to the old page height
     jump(scrollYForProgress(keep ?? current, tops));
     keep = null;
     render();

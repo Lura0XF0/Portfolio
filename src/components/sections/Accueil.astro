@@ -2,7 +2,7 @@
 import Section from '../Section.astro';
 import { LINKS, PERSON } from '../../content/site';
 ---
-<Section id="accueil" side="left">
+<Section id="accueil" side="center">
   <h1 class="name" id="accueil-titre">{PERSON.name}</h1>
   <p class="lead">{PERSON.role} {PERSON.study}</p>
   <ul class="domains points" aria-label="Domaines">{PERSON.domains.map((d) => <li>{d}</li>)}</ul>

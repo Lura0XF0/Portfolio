@@ -3,8 +3,8 @@ import Section from '../Section.astro';
 import Tools from '../Tools.astro';
 import { SECURITE } from '../../content/site';
 ---
-<Section id="securite" side="right">
-  <h2 id="securite-titre">Sécurité réseau</h2>
+<Section id="securite" side="center">
+  <h2 slot="title" id="securite-titre">Sécurité réseau</h2>
   <p>{SECURITE.intro}</p>
   <Tools groups={SECURITE.tools} />
 </Section>
