@@ -151,3 +151,39 @@ export function firewallToNetwork(): Transition {
     return 0;
   };
 }
+
+/** Network → workstation: the parts of the trip, as fractions of the transition. */
+export const LAN_PHASES = { approach: [0, 0.22], tunnel: [0.22, 0.84], out: [0.84, 1] } as const;
+/** Distance travelled inside the cable: its middle is cut, like the fibre's. */
+const LAN_TRAVEL = 46;
+
+/** Infrastructure → Postes: into the patch cable at the switch, along its twisted pairs, out at the workstation. */
+export function networkToDesk(curve: Curve<Vector3>): Transition {
+  const length = curve.getLength();
+  const U0 = 1.2 / length; // just past the plug
+  const start = curve.getPointAt(U0);
+  const startLook = start.clone().addScaledVector(curve.getTangentAt(U0), 2);
+  const end = curve.getPointAt(1);
+  const endLook = end.clone().addScaledVector(curve.getTangentAt(1), 2);
+  const tmp = new Vector3();
+  return (t, from, to, out) => {
+    const [, A] = LAN_PHASES.approach; const [, T] = LAN_PHASES.tunnel;
+    if (t <= A) {
+      const s = smooth(0, A, t);
+      out.position.lerpVectors(from.position, start, s);
+      out.target.lerpVectors(from.target, start, smooth(0, 0.6, s));
+      if (s > 0.6) out.target.lerp(startLook, smooth(0.6, 1, s));
+    } else if (t <= T) {
+      const travel = Math.min(LAN_TRAVEL, length * (1 - U0));
+      const x = smooth(A, T, t) * travel;
+      const u = x <= travel / 2 ? U0 + x / length : 1 - (travel - x) / length;
+      out.position.copy(curve.getPointAt(u));
+      out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), 2);
+    } else {
+      const s = smooth(T, 1, t);
+      out.position.lerpVectors(end, to.position, s);
+      out.target.lerpVectors(endLook, to.target, smooth(0, 0.7, s));
+    }
+    return 0;
+  };
+}

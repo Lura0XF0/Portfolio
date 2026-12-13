@@ -18,8 +18,10 @@ import { buildRoute } from './route';
 import { createPlaceholder } from './scenes/placeholder';
 import { createAccueil, createServer } from './scenes/server';
 import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
-import { earthToFirewall, fiberToEarth, firewallToNetwork, pullBack } from './transitions';
+import { earthToFirewall, fiberToEarth, firewallToNetwork, networkToDesk, pullBack } from './transitions';
 import { createFirewall } from './scenes/firewall';
+import { createNetwork } from './scenes/network';
+import { createLan, LAN_FAR, lanToDesk } from './lan';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
 
 export interface Stage { setProgress(p: number): void; dispose(): void }
@@ -31,7 +33,7 @@ function createScenes(tier: QualityTier, earth: SceneModule): SceneModule[] {
     createServer(tier),
     earth,
     createFirewall(tier),
-    createPlaceholder('infra', SCENE_CENTERS.network),
+    createNetwork(tier),
     createPlaceholder('postes', SCENE_CENTERS.desk),
   ];
 }
@@ -58,6 +60,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const air: Ambience = { background: new Color(), fog: 0 };
   // The tunnel shader writes its colours as they are (no conversion): match them on screen.
   const tunnelBg = new Color().setRGB(TUNNEL_FAR.r, TUNNEL_FAR.g, TUNNEL_FAR.b, SRGBColorSpace);
+  const lanBg = new Color().setRGB(LAN_FAR.r, LAN_FAR.g, LAN_FAR.b, SRGBColorSpace);
   scene.add(new HemisphereLight(0x9fdfff, BG, 0.35));
   // Soft studio reflections for the metal, generated here (nothing downloaded).
   const pmrem = new PMREMGenerator(renderer);
@@ -72,15 +75,18 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const fiber = createFiber();
   scene.add(fiber.group);
   // The home is the server: wait for it before showing the decor.
-  const [serverModel, firewallModel] = await Promise.all([loadModel('server'), loadModel('firewall')]);
+  const lan = createLan(tier);
+  scene.add(lan.group);
+  const [serverModel, firewallModel, networkModel] = await Promise.all([loadModel('server'), loadModel('firewall'), loadModel('network')]);
   scenes[1].attachModel?.(serverModel);
   scenes[3].attachModel?.(firewallModel);
+  scenes[4].attachModel?.(networkModel);
   // The Earth's maps come later, in the background; until then the globe is plain ocean blue.
   if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night]) => earth.setTextures(day, night)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));
-  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork() });
+  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork(), 4: networkToDesk(lanToDesk) });
 
   let composer: EffectComposer | null = null;
   if (q.bloom) {
@@ -115,9 +121,11 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     look.copy(key.target);
     camera.lookAt(look);
     fiber.update(time, camera.position);
+    lan.update(time, camera.position);
+    const inside = Math.max(fiber.inside, lan.inside);
     // Inside the glass, nothing else shows; otherwise each scene shows around its own section.
     scenes.forEach((s, i) => {
-      s.group.visible = fiber.inside < 0.99 && (s.visibleAt ? s.visibleAt(progress) : Math.abs(progress - i) < 1);
+      s.group.visible = inside < 0.99 && (s.visibleAt ? s.visibleAt(progress) : Math.abs(progress - i) < 1);
     });
     scenes.forEach((s, i) => s.update(time, dt, s.group.visible && (Math.abs(progress - i) < 1.3 || (i === scenes.length - 1 && progress > 5)), camera.position, progress));
     // The air around the camera (under the sea, in the sky) and clipping planes fitted to its scale.
@@ -129,6 +137,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
       clip ??= s.clip?.(camera.position) ?? null;
     }
     if (fiber.inside > 0.5) { air.background.copy(tunnelBg); air.fog = 0; } // in the glass: its own glow
+    if (lan.inside > 0.5) { air.background.copy(lanBg); air.fog = 0; }
     background.copy(air.background); fog.color.copy(air.background); fog.density = air.fog;
     const [near, far] = clip ?? [0.02, 400];
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }

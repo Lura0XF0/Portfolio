@@ -29,7 +29,7 @@ test('captures', async ({ page }, info) => {
 });
 
 // The decor alone (text hidden), at the moments worth reviewing.
-const DECOR = [2.6, 2.66, 3, 3.6, 3.65, 3.7];
+const DECOR = [4, 4.7];
 
 test('decor', async ({ page }, info) => {
   const dir = `captures/${info.project.name}/decor`;

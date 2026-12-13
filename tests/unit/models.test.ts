@@ -11,6 +11,8 @@ const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
     ['led_power', 1], ['led_uid', 1], ['led_health', 1], ['chassis', 1], ['rack', 1]]],
   firewall: [450, [['anchor_holo', 1], [/^anchor_port_\d$/, 4], [/^led_link_\d\d$/, 8], [/^led_act_\d\d$/, 8],
     ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1], ['chassis', 1], ['plugs', 1], ['rack', 1]]],
+  network: [600, [['switch', 1], ['rack', 1], ['tower', 1], ['tower_body', 1], [/^led_port_\d\d$/, 48], [/^anchor_port_\d\d$/, 48],
+    ['led_sys', 1], ['led_tower_power', 1], ['led_tower_disk', 1], ['anchor_tower_lan', 1]]],
 };
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

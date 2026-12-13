@@ -5,7 +5,9 @@ import { createEarth, EARTH_CENTER, EARTH_RADIUS, SEABED_DEPTH } from '../../src
 import { createAccueil, createServer, SERVER_FOCUS } from '../../src/three/scenes/server';
 import { ACCEPT_ENTRY, createFirewall, LANE_RADIUS, REFUSE_ENTRY } from '../../src/three/scenes/firewall';
 import { FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld } from '../../src/three/scenes/earth';
-import { CUT, earthToFirewall, fiberToEarth, firewallToNetwork, PHASES, pullBack } from '../../src/three/transitions';
+import { CUT, earthToFirewall, fiberToEarth, firewallToNetwork, LAN_PHASES, networkToDesk, PHASES, pullBack } from '../../src/three/transitions';
+import { createNetwork, VLANS } from '../../src/three/scenes/network';
+import { LAN_RADIUS, lanToDesk } from '../../src/three/lan';
 import { createPlaceholder } from '../../src/three/scenes/placeholder';
 import { SCENE_CENTERS } from '../../src/three/layout';
 import type { CameraKey } from '../../src/three/types';
@@ -168,7 +170,7 @@ describe('Terre → pare-feu (zoom sur la France)', () => {
 
 describe('pare-feu → réseau (par la voie « accepté »)', () => {
   const from = createFirewall('high').key('center', 'high');
-  const to = createPlaceholder('infra', SCENE_CENTERS.network).key('center', 'high');
+  const to = createNetwork('high').key('center', 'high');
   const tr = firewallToNetwork();
   const path = Array.from({ length: 2001 }, (_, i) => { const o = blank(); tr(i / 2000, from, to, o); return o.position; });
 
@@ -180,5 +182,36 @@ describe('pare-feu → réseau (par la voie « accepté »)', () => {
 
   it('never goes near the « refusé » lane', () => {
     expect(Math.min(...path.map((p) => p.distanceTo(REFUSE_ENTRY)))).toBeGreaterThan(LANE_RADIUS * 2);
+  });
+});
+
+describe('réseau → poste (dans le câble réseau)', () => {
+  const from = createNetwork('high').key('center', 'high');
+  const to = createPlaceholder('postes', SCENE_CENTERS.desk).key('center', 'high');
+  const tr = networkToDesk(lanToDesk);
+  const at = (t: number) => { const o = blank(); tr(t, from, to, o); return o; };
+
+  it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
+
+  it('is inside the cable all along the tunnel phase', () => {
+    for (let t = LAN_PHASES.tunnel[0] + 0.01; t <= LAN_PHASES.tunnel[1] - 0.01; t += 0.01) {
+      expect(distToCurve(lanToDesk, at(t).position), `t=${t.toFixed(2)}`).toBeLessThan(LAN_RADIUS * 0.3);
+    }
+  });
+
+  it('looks along the cable while inside it', () => {
+    const t = (LAN_PHASES.tunnel[0] + LAN_PHASES.tunnel[1]) / 2;
+    const o = at(t);
+    const dir = o.target.clone().sub(o.position).normalize();
+    let best = 0; let d = Infinity;
+    for (let i = 0; i <= 4000; i++) { const q = lanToDesk.getPointAt(i / 4000).distanceTo(o.position); if (q < d) { d = q; best = i / 4000; } }
+    expect(dir.dot(lanToDesk.getTangentAt(best))).toBeGreaterThan(0.9);
+  });
+});
+
+describe('réseau : VLAN', () => {
+  it('has three VLANs of two machines each', () => {
+    expect(VLANS.length).toBe(3);
+    for (const v of VLANS) expect(v.machines).toBe(2);
   });
 });
