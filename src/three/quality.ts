@@ -4,6 +4,6 @@ import type { QualityTier } from './types';
 export interface Quality { maxDpr: number; bloom: boolean; servers: number }
 
 export const QUALITY: Record<QualityTier, Quality> = {
-  high: { maxDpr: 1.75, bloom: true, servers: 9 },
-  low: { maxDpr: 1.25, bloom: false, servers: 5 },
+  high: { maxDpr: 1.75, bloom: true, servers: 12 },
+  low: { maxDpr: 1.25, bloom: false, servers: 6 },
 };

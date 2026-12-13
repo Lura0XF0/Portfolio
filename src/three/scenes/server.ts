@@ -8,6 +8,7 @@ import {
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SCENE_CENTERS } from '../layout';
 import { QUALITY } from '../quality';
+import { cabling, serverHall, unitNumbers, type Hall } from './server-room';
 import type { CameraKey, QualityTier, SceneModule } from '../types';
 
 export const SERVER_SCALE = 10;
@@ -17,12 +18,12 @@ const H = 2 * U;
 /** The middle of the hero server's front panel. */
 export const SERVER_FOCUS = SERVER_CENTER.clone().add(new Vector3(0, (H / 2) * SERVER_SCALE, 0));
 /** Where the optical fibre leaves the rack (the model's anchor_cable, in world units). */
-export const CABLE_START = new Vector3(0.2705, 0.22225, -0.02).multiplyScalar(SERVER_SCALE).add(SERVER_CENTER);
+export const CABLE_START = new Vector3(0.326, 0.22225, -0.02).multiplyScalar(SERVER_SCALE).add(SERVER_CENTER);
 
 /** Servers of the room, in model units: [x, y] of each server; the first is the hero. */
 const SLOTS: [number, number][] = [
-  [0, 0], [0, 3 * U], [0, -3 * U], [0, 5 * U], [0, -5 * U], // the hero's rack
-  [-0.62, 0], [-0.62, 3 * U], [0.62, 0], [0.62, -3 * U], // the racks on each side
+  [0, 0], [0, 3 * U], [0, -3 * U], [0, 5 * U], [0, -5 * U], [0, -7 * U], // the hero's rack
+  [-0.62, 0], [-0.62, 3 * U], [0.62, 0], [0.62, -3 * U], [0.62, 3 * U], [-0.62, -3 * U], // the racks on each side
 ];
 
 const key = (offset: [number, number, number], look: [number, number, number]): CameraKey => ({
@@ -39,7 +40,7 @@ export function createAccueil(): SceneModule {
   };
 }
 
-type Kind = 'act' | 'flt' | 'power' | 'uid' | 'health' | 'nic' | 'temp' | 'psu';
+type Kind = 'act' | 'flt' | 'power' | 'uid' | 'health' | 'nic' | 'temp' | 'psu' | 'sw' | 'tor';
 interface Led { kind: Kind; server: number; seed: number }
 
 const C = {
@@ -69,6 +70,10 @@ function ledColor(led: Led, time: number, out: Color): Color {
     case 'uid': return out.copy(C.blue).multiplyScalar(server === 0 ? 0.3 + 0.9 * (0.5 + 0.5 * Math.sin(time * 0.9)) : 0.06);
     case 'nic': return out.copy(C.green).multiplyScalar(hash(seed, Math.floor(time * 1.5)) < 0.6 ? 1.1 : 0.2);
     case 'health': return out.copy(server === 6 ? C.amber : C.green).multiplyScalar(0.8);
+    case 'sw': { // switch ports: link on the cabled ones, calm activity
+      if (seed < 0.35) return out.setRGB(0, 0, 0);
+      return out.copy(hash(seed, Math.floor(time * (0.8 + seed))) < 0.3 ? C.amber : C.green).multiplyScalar(0.8);
+    }
     default: return out.copy(C.green).multiplyScalar(0.7);
   }
 }
@@ -94,6 +99,10 @@ export function createServer(tier: QualityTier = 'high'): SceneModule {
   // Cold light from the ceiling, and a cyan glow from the aisle behind the camera.
   const top = new DirectionalLight(0xbfe6ff, 1.4); top.position.set(-2, 8, 6); group.add(top); top.target.position.set(0, 0, 0); group.add(top.target);
   const aisle = new PointLight(0x3fe0ff, 2.5, 14, 1.6); aisle.position.set(3.5, 2.5, 4); group.add(aisle);
+  // The cold light of the aisle, high above it: pools on the floor tiles, sheen on the cabinet doors.
+  const ceiling = new PointLight(0xd8ecff, 4, 40, 1.4); ceiling.position.set(-4, 16, 9); group.add(ceiling);
+
+  let hall: Hall | null = null; // built with the model: its textures need a page (not there in unit tests)
 
   const leds: Led[] = [];
   let lights: InstancedMesh | null = null;
@@ -110,20 +119,28 @@ export function createServer(tier: QualityTier = 'high'): SceneModule {
       const slots = SLOTS.slice(0, QUALITY[tier].servers);
       slots.forEach(([x, y], s) => {
         const copy = s === 0 ? gltf.scene : gltf.scene.clone(true);
-        // Servers stacked in the hero's rack reuse its posts: drop theirs.
-        if (s > 0 && x === 0) copy.getObjectByName('rack')?.removeFromParent();
-        if (s > 0 && x !== 0 && y !== 0) copy.getObjectByName('rack')?.removeFromParent();
+        // Servers stacked in a rack reuse its posts, top of rack and cable managers: drop theirs.
+        const ownRack = s === 0 || (x !== 0 && y === 0);
+        if (!ownRack) {
+          for (const part of ['rack', 'top_of_rack']) copy.getObjectByName(part)?.removeFromParent();
+          copy.traverse((o) => { if (/^led_(sw|tor)_/.test(o.name)) o.name = ''; });
+        }
+        if (s > 0) copy.getObjectByName('manager')?.removeFromParent(); // only the hero's rack has them
         copy.position.set(x, y, 0);
         room.add(copy);
         room.updateWorldMatrix(true, true);
+        if (ownRack) cabling(copy, room, tier, s === 0);
         copy.traverse((o: Object3D) => {
-          const m = /^led_(act|flt|power|uid|health|nic|temp|psu)/.exec(o.name);
+          const m = /^led_(act|flt|power|uid|health|nic|temp|psu|sw|tor)/.exec(o.name);
           if (!m) return;
           leds.push({ kind: m[1] as Kind, server: s, seed: hash(leds.length, s) });
           positions.push(room.worldToLocal(o.getWorldPosition(new Vector3())));
         });
       });
 
+      unitNumbers(room);
+      hall = serverHall(tier, glowTexture());
+      room.add(hall.group);
       const n = leds.length;
       const dot = new MeshBasicMaterial({ toneMapped: false });
       lights = new InstancedMesh(new PlaneGeometry(0.0032, 0.0022), dot, n);
@@ -145,7 +162,9 @@ export function createServer(tier: QualityTier = 'high'): SceneModule {
     },
 
     update(time, _dt, active) {
-      if (!active || !lights || !halos) return;
+      if (!active) return;
+      hall?.update(time);
+      if (!lights || !halos) return;
       for (let i = 0; i < leds.length; i++) {
         ledColor(leds[i], time, color);
         lights.setColorAt(i, color);
