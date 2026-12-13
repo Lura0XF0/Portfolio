@@ -86,7 +86,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   scenes[3].attachModel?.(firewallModel);
   scenes[4].attachModel?.(networkModel);
   // The Earth's maps come later, in the background; until then the globe is plain ocean blue.
-  if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night]) => earth.setTextures(day, night)).catch(() => {});
+  if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night, relief, clouds]) => earth.setTextures(day, night, relief, clouds)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));

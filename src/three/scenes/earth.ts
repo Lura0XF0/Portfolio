@@ -2,6 +2,7 @@
 // atmosphere and the stars. Its top is the Pacific off Hawaii, where the submarine cable comes out:
 // the undersea scene sits there, at human scale, on the surface of the globe.
 import {
+  RepeatWrapping, Vector2,
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, FrontSide, Group, LineSegments, Mesh, Points, PointsMaterial,
   Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
 } from 'three';
@@ -159,36 +160,58 @@ function network(): Group {
 const globeShader = (tier: QualityTier) => ({
   uniforms: {
     uDay: { value: null as Texture | null }, uNight: { value: null as Texture | null }, uHasMaps: { value: 0 },
+    uRelief: { value: null as Texture | null }, uClouds: { value: null as Texture | null }, uHasRelief: { value: 0 },
+    uReliefTexel: { value: new Vector2(1 / 4096, 1 / 2048) }, uCloudShift: { value: 0 },
     uSun: { value: SUN_DIR.clone() },
   },
   vertexShader: /* glsl */`
-    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vEast; varying vec3 vNorth;
     void main() {
       vUv = uv;
-      vNormal = normalize(mat3(modelMatrix) * normal);
+      vec3 n = normalize(position);
+      // Along the map: east is where u grows, north where v grows.
+      vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), n) + vec3(1e-5, 0.0, 0.0));
+      vNormal = normalize(mat3(modelMatrix) * n);
+      vEast = normalize(mat3(modelMatrix) * east);
+      vNorth = normalize(mat3(modelMatrix) * cross(n, east));
       vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: /* glsl */`
-    uniform sampler2D uDay, uNight; uniform float uHasMaps; uniform vec3 uSun;
-    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+    uniform sampler2D uDay, uNight, uRelief, uClouds; uniform float uHasMaps, uHasRelief, uCloudShift; uniform vec2 uReliefTexel; uniform vec3 uSun;
+    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vEast; varying vec3 vNorth;
+    float height(vec2 uv) { return texture2D(uRelief, uv).r; }
     void main() {
       vec3 n = normalize(vNormal);
       vec3 v = normalize(cameraPosition - vWorld);
       vec3 day = uHasMaps > 0.5 ? texture2D(uDay, vUv).rgb : vec3(0.02, 0.07, 0.16);
       vec3 night = uHasMaps > 0.5 ? texture2D(uNight, vUv).rgb : vec3(0.0);
-      float ndl = dot(n, uSun);
-      float lit = smoothstep(-0.15, 0.25, ndl);
-      // Oceans: blue dominates; they catch a soft glint of the sun.
       float ocean = uHasMaps > 0.5 ? smoothstep(0.02, 0.09, day.b - day.r) : 1.0;
+      float shadow = 0.0;
+      if (uHasRelief > 0.5) {
+        // Mountains catch the sun on one side and fall into shade on the other.
+        vec2 du = vec2(uReliefTexel.x, 0.0); vec2 dv = vec2(0.0, uReliefTexel.y);
+        float hx = height(vUv + du) - height(vUv - du);
+        float hy = height(vUv + dv) - height(vUv - dv);
+        float poles = max(0.15, sqrt(max(0.0, 1.0 - pow(abs(vUv.y - 0.5) * 2.0, 2.0))));
+        n = normalize(n - (vEast * hx / poles + vNorth * hy) * ${tier === 'high' ? '2.0' : '2.0'});
+        ocean = 1.0 - texture2D(uRelief, vUv).g;
+        // The clouds' shadows, a little offset towards the night side.
+        shadow = texture2D(uClouds, vUv + vec2(uCloudShift, 0.0)).r;
+      }
+      float ndl = dot(n, uSun);
+      float flat_ndl = dot(normalize(vNormal), uSun);
+      float lit = smoothstep(-0.15, 0.25, flat_ndl);
       vec3 h = normalize(uSun + v);
-      float glint = pow(max(dot(n, h), 0.0), ${tier === 'high' ? '90.0' : '60.0'}) * ocean * 0.35 * lit;
-      vec3 color = day * (max(ndl, 0.0) * 1.15 + 0.025) + glint * vec3(1.0, 0.92, 0.8);
+      // Oceans catch a soft glint of the sun; land does not.
+      float glint = pow(max(dot(normalize(vNormal), h), 0.0), ${tier === 'high' ? '90.0' : '60.0'}) * ocean * 0.35 * lit;
+      float sun = max(mix(ndl, flat_ndl, ocean), 0.0);
+      vec3 color = day * (sun * 1.15 + 0.025) * (1.0 - smoothstep(0.25, 0.9, shadow) * 0.35) + glint * vec3(1.0, 0.92, 0.8);
       // City lights, warm, only where it is night.
       color += night * vec3(1.0, 0.78, 0.5) * 1.2 * (1.0 - lit);
       // A thin blue haze towards the limb, on the day side.
-      float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-      color += vec3(0.25, 0.5, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, ndl);
+      float rim = pow(1.0 - max(dot(normalize(vNormal), v), 0.0), 3.0);
+      color += vec3(0.25, 0.5, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, flat_ndl);
       gl_FragColor = vec4(color, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -196,37 +219,44 @@ const globeShader = (tier: QualityTier) => ({
 });
 
 const cloudShader = {
-  uniforms: { uSun: { value: SUN_DIR.clone() }, uTime: { value: 0 } },
+  uniforms: { uSun: { value: SUN_DIR.clone() }, uTime: { value: 0 }, uMap: { value: null as Texture | null }, uHasMap: { value: 0 } },
   vertexShader: /* glsl */`
-    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec2 vUv;
     void main() {
-      vObj = normalize(position);
+      vObj = normalize(position); vUv = uv;
       vNormal = normalize(mat3(modelMatrix) * normal);
       vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
   fragmentShader: /* glsl */`
-    uniform vec3 uSun; uniform float uTime;
-    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+    uniform vec3 uSun; uniform float uTime, uHasMap; uniform sampler2D uMap;
+    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec2 vUv;
     float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
     float noise(vec3 x) {
       vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
                  mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
     }
-    float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 6; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+    float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
     void main() {
-      vec3 p = vObj * 3.2;
-      vec3 q = vec3(fbm(p + uTime * 0.004), fbm(p + 5.2), fbm(p + 9.7));
-      float d = fbm(p * 1.6 + q * 1.8);
-      // Bands of weather: fewer clouds in the subtropics.
-      float lat = abs(vObj.y);
-      float cover = 0.56 - 0.07 * smoothstep(0.25, 0.45, lat) * (1.0 - smoothstep(0.5, 0.7, lat));
-      float a = smoothstep(cover, cover + 0.22, d);
+      float a;
+      if (uHasMap > 0.5) {
+        // The real clouds, seen by satellite; a fine grain keeps them sharp up close.
+        float c = texture2D(uMap, vUv).r;
+        float grain = fbm(vObj * 60.0 + uTime * 0.01);
+        a = smoothstep(0.2, 0.9, c + (grain - 0.5) * 0.25 * c); // below 0.2: haze and bright desert seen through
+      } else {
+        vec3 p = vObj * 3.2;
+        vec3 q = vec3(fbm(p + uTime * 0.004), fbm(p + 5.2), fbm(p + 9.7));
+        float d = fbm(p * 1.6 + q * 1.8);
+        float lat = abs(vObj.y);
+        float cover = 0.56 - 0.07 * smoothstep(0.25, 0.45, lat) * (1.0 - smoothstep(0.5, 0.7, lat));
+        a = smoothstep(cover, cover + 0.22, d);
+      }
       float lit = smoothstep(-0.1, 0.3, dot(normalize(vNormal), uSun));
       // Close to the camera (rising through them), clouds thin out instead of filling the screen.
       float near = smoothstep(3.0, 40.0, length(vWorld - cameraPosition));
-      gl_FragColor = vec4(vec3(0.92) * (0.04 + 0.96 * lit), a * 0.8 * near);
+      gl_FragColor = vec4(vec3(0.95) * (0.04 + 0.96 * lit), a * 0.92 * near);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -278,7 +308,7 @@ const FRANCE_DONE = progressFor(2, 0.15);
 const SPIN_SPEED = (Math.PI * 2) / 90;
 
 export interface Earth extends SceneModule {
-  setTextures(day: Texture, night: Texture): void;
+  setTextures(day: Texture, night: Texture, relief?: Texture, clouds?: Texture): void;
   /** The current turn of the globe (radians, in (-π, π]); 0 puts the exit point (Pacific) on top. */
   spin(): number;
 }
@@ -322,9 +352,16 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
       position: EARTH_CENTER.clone().addScaledVector(KEY_DIR, EARTH_RADIUS * (t === 'low' ? 4.2 : 3.05)),
       target: EARTH_CENTER.clone(),
     }),
-    setTextures(day, night) {
+    setTextures(day, night, relief, cloudMap) {
       for (const tex of [day, night]) { tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4; }
       globeMat.uniforms.uDay.value = day; globeMat.uniforms.uNight.value = night; globeMat.uniforms.uHasMaps.value = 1;
+      if (relief && cloudMap) {
+        for (const tex of [relief, cloudMap]) { tex.wrapS = RepeatWrapping; tex.anisotropy = 4; }
+        const img = relief.image as { width: number; height: number };
+        globeMat.uniforms.uReliefTexel.value.set(1 / img.width, 1 / img.height);
+        globeMat.uniforms.uRelief.value = relief; globeMat.uniforms.uClouds.value = cloudMap; globeMat.uniforms.uHasRelief.value = 1;
+        clouds.material.uniforms.uMap.value = cloudMap; clouds.material.uniforms.uHasMap.value = 1;
+      }
     },
     visibleAt: (p) => p > 1.62 && p < progressFor(2, CUT_PROGRESS) + 0.004, // until the cut to the firewall
     spin: () => spin,
@@ -332,6 +369,7 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
       if (!active) return;
       clouds.material.uniforms.uTime.value = time;
       clouds.rotation.y += dt * 0.004;
+      globeMat.uniforms.uCloudShift.value = -clouds.rotation.y / (Math.PI * 2) - 0.002;
       sea.update(time, camera);
       // The Earth turns only while the camera rests far away. As soon as it comes back down
       // (the sea, or France next), the globe turns back to put the exit point on top again.
@@ -374,8 +412,11 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
 }
 
 /** Loads the NASA maps (WebP) for this tier. */
-export function loadEarthTextures(tier: QualityTier): Promise<[Texture, Texture]> {
+export function loadEarthTextures(tier: QualityTier): Promise<[Texture, Texture, Texture, Texture]> {
   const l = new TextureLoader();
   const size = tier === 'high' ? '4k' : '2k';
-  return Promise.all([l.loadAsync(`/textures/earth-day-${size}.webp`), l.loadAsync(`/textures/earth-night-${size}.webp`)]);
+  return Promise.all([
+    l.loadAsync(`/textures/earth-day-${size}.webp`), l.loadAsync(`/textures/earth-night-${size}.webp`),
+    l.loadAsync('/textures/earth-relief-2k.webp'), l.loadAsync('/textures/earth-clouds-2k.webp'),
+  ]);
 }
