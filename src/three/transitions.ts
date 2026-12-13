@@ -4,10 +4,10 @@ import { CatmullRomCurve3, Vector3, type Curve } from 'three';
 import type { Transition } from './route';
 import { FIBER_ENTRY, FIBER_EXIT, fiberWarp } from './fiber';
 import { EARTH_CENTER, EARTH_RADIUS, FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld, SEA_POINT } from './scenes/earth';
-import { ACCEPT_ENTRY, acceptLane, CUT_PROGRESS } from './scenes/firewall';
+import { CUT_PROGRESS } from './scenes/firewall';
 import { SERVER_FOCUS } from './scenes/server';
 import { TOWER_AT } from './scenes/desk';
-import { LAN_ENTRY, LAN_EXIT } from './lan';
+import { LAN_JUMP, LAN_U0 } from './lan';
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -137,50 +137,32 @@ export function earthToFirewall(): Transition {
       return smooth(CUT - 0.12, CUT, t);
     }
     const s = (t - CUT) / (1 - CUT);
-    start.copy(to.position).add(new Vector3(0, 2.5, 14));
-    const k = 1 - (1 - s) * (1 - s);
+    // From the back of the room, high, a little to the side: the three racks, the wall, the ceiling;
+    // then a long glide in to the firewall.
+    start.copy(to.position).add(new Vector3(-5, 5.5, 24));
+    const k = 0.35 * s + 0.65 * s * s * (3 - 2 * s);
     out.position.lerpVectors(start, to.position, k);
-    out.target.copy(to.target).add(new Vector3(0, 0.6 * (1 - k), 0));
-    return 1 - smooth(CUT, CUT + 0.18, t);
+    out.target.copy(to.target).add(new Vector3(-1.5 * (1 - k), 1.6 * (1 - k), 0));
+    return 1 - smooth(CUT, CUT + 0.1, t);
   };
 }
 
-/** Sécurité réseau → Infrastructure: into the « accepté » lane, along it behind the rack, out into the network. */
-export function firewallToNetwork(): Transition {
-  const approach = ACCEPT_ENTRY.clone().add(new Vector3(0, 0, 2.4));
-  const path = new CatmullRomCurve3([approach, ...acceptLane.points.slice(1)], false, 'centripetal');
-  const ahead = new Vector3(); const p = new Vector3();
-  const IN = 0.22; const OUT = 0.86;
+/** Sécurité réseau → Infrastructure: a pause (the firewall's screen says « paquet accepté »), then straight up the rack to the switch, at the same distance. */
+export function firewallToSwitch(): Transition {
+  const WAIT = 0.25;
   return (t, from, to, out) => {
-    if (t <= IN) {
-      const s = smooth(0, IN, t);
-      out.position.lerpVectors(from.position, approach, s);
-      out.target.lerpVectors(from.target, ACCEPT_ENTRY, s);
-    } else if (t <= OUT) {
-      const s = smooth(IN, OUT, t);
-      const u = 0.5 * s + 0.5 * s * s * (3 - 2 * s); // gentle at the entrance, still moving at the exit
-      path.getPointAt(u, out.position);
-      path.getPointAt(Math.min(1, u + 0.03), ahead);
-      if (u + 0.03 > 1) ahead.copy(out.position).addScaledVector(path.getTangentAt(1, p), 2);
-      out.target.copy(ahead);
-      if (t < IN + 0.04) out.target.lerpVectors(ACCEPT_ENTRY, ahead, smooth(IN, IN + 0.04, t));
-    } else {
-      const s = smooth(OUT, 1, t);
-      path.getPointAt(1, p);
-      out.position.lerpVectors(p, to.position, s);
-      ahead.copy(p).addScaledVector(path.getTangentAt(1), 2);
-      out.target.lerpVectors(ahead, to.target, s);
-    }
+    const rise = (to.position.y - from.position.y) * smooth(WAIT, 1, t);
+    out.position.copy(from.position); out.position.y += rise;
+    out.target.copy(from.target); out.target.y += rise;
+    if (t >= 1) { out.position.copy(to.position); out.target.copy(to.target); }
     return 0;
   };
 }
 
 /** Network → workstation: the parts of the trip, as fractions of the transition. */
 export const LAN_PHASES = { approach: [0, 0.22], tunnel: [0.22, 0.84], out: [0.84, 1] } as const;
-/** Distance travelled inside the cable: its middle is cut, like the fibre's. */
-const LAN_TRAVEL = 46;
 
-/** Infrastructure → Postes: into the patch cable at the switch, along its twisted pairs, out at the workstation. */
+/** Infrastructure → Postes: into a patch cord where it plugs into the patch panel, along its twisted pairs, out at the workstation. */
 export function networkToDesk(curve: Curve<Vector3>): Transition {
   const [, A0] = LAN_PHASES.approach; const [, T0] = LAN_PHASES.tunnel;
   const strict = (t: number) => smooth(A0 - 0.16, A0, t) * (1 - smooth(T0 - 0.05, T0, t));
@@ -189,12 +171,8 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
 
 function lanMove(curve: Curve<Vector3>): Transition {
   const length = curve.getLength();
-  const nearest = (p: Vector3) => {
-    let best = 0; let bestD = Infinity;
-    for (let i = 0; i <= 8000; i++) { const d = curve.getPointAt(i / 8000).distanceToSquared(p); if (d < bestD) { bestD = d; best = i / 8000; } }
-    return best;
-  };
-  const U0 = nearest(LAN_ENTRY); const U1 = nearest(LAN_EXIT);
+  // The cut is the cable's own (lan.ts): the wires are laid so that it never shows.
+  const U0 = LAN_U0; const [J0, J1] = LAN_JUMP;
   const start = curve.getPointAt(U0); const along = curve.getTangentAt(U0);
   // The approach comes down from the view of the switch and glides along the cable's own axis into it.
   const onAxis = start.clone().addScaledVector(along, -3);
@@ -212,7 +190,7 @@ function lanMove(curve: Curve<Vector3>): Transition {
       const key = from.position.x + from.position.y * 7 + from.position.z * 13;
       if (!dive || diveFrom !== key) {
         diveFrom = key;
-        dive = new CatmullRomCurve3([from.position.clone(), onAxis.clone().addScaledVector(along, -2.5).add(new Vector3(0, 1.2, 0)), onAxis, start], false, 'centripetal');
+        dive = new CatmullRomCurve3([from.position.clone(), from.position.clone().lerp(onAxis, 0.5).setY(onAxis.y + (from.position.y - onAxis.y) * 0.3), onAxis, start], false, 'centripetal');
       }
       dive.getPointAt(s, out.position);
       keyLook.copy(from.target).sub(from.position).normalize();
@@ -220,9 +198,9 @@ function lanMove(curve: Curve<Vector3>): Transition {
       const reach = from.target.distanceTo(from.position) * (1 - s) + 2 * s;
       out.target.copy(out.position).addScaledVector(look, reach);
     } else if (t <= T) {
-      const travel = Math.min(LAN_TRAVEL, length * (U1 - U0));
+      const travel = 2 * (J0 - U0 * length);
       const x = smooth(A, T, t) * travel;
-      const u = x <= travel / 2 ? U0 + x / length : U1 - (travel - x) / length;
+      const u = x <= travel / 2 ? U0 + x / length : (J1 + x - travel / 2) / length;
       out.position.copy(curve.getPointAt(u));
       out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), 2);
     } else {

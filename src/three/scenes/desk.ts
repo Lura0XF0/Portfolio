@@ -1,4 +1,4 @@
-// Postes et identités: a workstation (public/models/desk.glb, and the tower from network.glb). Its
+// Postes et identités: a workstation (public/models/desk.glb, and the tower from tower.glb). Its
 // screen shows a generic desktop with open windows (device compliance, sign-in, a terminal). On the
 // way to Contact, the windows close one by one: the Contact section then opens, in HTML, exactly
 // over the screen (see Stage.ts).
@@ -110,7 +110,7 @@ function drawDesktop(g: CanvasRenderingContext2D, w: number, h: number, time: nu
 }
 
 export interface DeskModule extends SceneModule {
-  /** Places the tower (copied from the network's model) under the desk. */
+  /** Places the tower (from tower.glb) under the desk. */
   setTower(tower: Object3D): void;
   /** How many windows are open on the screen. */
   openWindows: number;

@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { FIBER_RADIUS, fiberToSea } from '../../src/three/fiber';
 import { createEarth, EARTH_CENTER, EARTH_RADIUS, SEABED_DEPTH } from '../../src/three/scenes/earth';
 import { createAccueil, createServer, SERVER_FOCUS } from '../../src/three/scenes/server';
-import { ACCEPT_ENTRY, createFirewall, LANE_RADIUS, REFUSE_ENTRY } from '../../src/three/scenes/firewall';
+import { createFirewall, createInfra, DESK_JACK, DESK_PORT, FIREWALL_CENTER, packetAccepted, SWITCH_AT, VLANS } from '../../src/three/scenes/firewall';
 import { FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld } from '../../src/three/scenes/earth';
-import { CUT, earthToFirewall, fiberToEarth, firewallToNetwork, LAN_PHASES, networkToDesk, PHASES, pullBack } from '../../src/three/transitions';
-import { createNetwork, VLANS } from '../../src/three/scenes/network';
-import { LAN_RADIUS, lanToDesk } from '../../src/three/lan';
+import { CUT, earthToFirewall, fiberToEarth, firewallToSwitch, LAN_PHASES, networkToDesk, PHASES, pullBack } from '../../src/three/transitions';
+import { LAN_ENTRY, LAN_JUMP, LAN_RADIUS, lanToDesk, wireOffset } from '../../src/three/lan';
 import { createDesk, TOWER_PORT, windowOpen } from '../../src/three/scenes/desk';
 import { createPlaceholder } from '../../src/three/scenes/placeholder';
 import { SCENE_CENTERS } from '../../src/three/layout';
@@ -170,34 +169,85 @@ describe('Terre → pare-feu (zoom sur la France)', () => {
   });
 });
 
-describe('pare-feu → réseau (par la voie « accepté »)', () => {
+describe('pare-feu → switch (la caméra monte le long de la baie)', () => {
   const from = createFirewall('high').key('center', 'high');
-  const to = createNetwork('high').key('center', 'high');
-  const tr = firewallToNetwork();
-  const path = Array.from({ length: 2001 }, (_, i) => { const o = blank(); tr(i / 2000, from, to, o); return o.position; });
+  const to = createInfra().key('center', 'high');
+  const tr = firewallToSwitch();
+  const path = Array.from({ length: 1001 }, (_, i) => { const o = blank(); tr(i / 1000, from, to, o); return o; });
 
   it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
 
-  it('goes through the « accepté » lane', () => {
-    expect(Math.min(...path.map((p) => p.distanceTo(ACCEPT_ENTRY)))).toBeLessThan(LANE_RADIUS * 0.5);
+  it('faces the firewall up close, then the switch above it, at the same distance (no zoom out)', () => {
+    expect(Math.abs(from.target.x - FIREWALL_CENTER.x)).toBeLessThan(0.5);
+    expect(from.position.z - FIREWALL_CENTER.z).toBeLessThan(4.5);
+    expect(to.target.distanceTo(SWITCH_AT)).toBeLessThan(1);
+    expect(to.position.z).toBeCloseTo(from.position.z, 6);
+    expect(to.position.x).toBeCloseTo(from.position.x, 6);
   });
 
-  it('never goes near the « refusé » lane', () => {
-    expect(Math.min(...path.map((p) => p.distanceTo(REFUSE_ENTRY)))).toBeGreaterThan(LANE_RADIUS * 2);
+  it('only rises, straight up: never closer, never further, never sideways', () => {
+    path.forEach((o, i) => {
+      expect(o.position.z).toBeCloseTo(from.position.z, 6);
+      expect(o.position.x).toBeCloseTo(from.position.x, 6);
+      expect(o.target.clone().sub(o.position).normalize().dot(from.target.clone().sub(from.position).normalize())).toBeGreaterThan(0.999);
+      if (i) expect(o.position.y).toBeGreaterThanOrEqual(path[i - 1].position.y - 1e-9);
+    });
+  });
+
+  it('waits a moment, for the screen to change, before rising', () => {
+    expect(path[100].position.y).toBeCloseTo(from.position.y, 6);
   });
 });
 
-describe('réseau → poste (dans le câble réseau)', () => {
-  const from = createNetwork('high').key('center', 'high');
+describe('le petit écran du pare-feu', () => {
+  it('shows « paquet accepté » once the visitor scrolls on from Sécurité réseau, not before', () => {
+    expect(packetAccepted(3)).toBe(false);
+    expect(packetAccepted(3.3)).toBe(false);
+    expect(packetAccepted(3.6)).toBe(true);
+    expect(packetAccepted(4)).toBe(true);
+  });
+});
+
+describe('switch → poste (dans un cordon du brassage)', () => {
+  const from = createInfra().key('center', 'high');
   const to = createDesk('high').key('center', 'high');
   const tr = networkToDesk(lanToDesk);
   const at = (t: number) => { const o = blank(); tr(t, from, to, o); return o; };
 
   it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
 
+  it('goes in where the cord plugs into the patch panel', () => {
+    expect(LAN_ENTRY.distanceTo(DESK_JACK)).toBeLessThan(1e-6);
+    expect(distToCurve(lanToDesk, DESK_JACK)).toBeLessThan(0.02); // the samples are 3.5 cm apart
+  });
+
   it('is inside the cable all along the tunnel phase', () => {
     for (let t = LAN_PHASES.tunnel[0] + 0.01; t <= LAN_PHASES.tunnel[1] - 0.01; t += 0.01) {
       expect(distToCurve(lanToDesk, at(t).position), `t=${t.toFixed(2)}`).toBeLessThan(LAN_RADIUS * 0.3);
+    }
+  });
+
+  it('travels slowly inside the cable: under 25 units in all, jumping only once, mid-way', () => {
+    const steps: number[] = [];
+    for (let t = LAN_PHASES.tunnel[0] + 0.02; t <= LAN_PHASES.tunnel[1] - 0.02; t += 0.002) steps.push(at(t + 0.002).position.distanceTo(at(t).position));
+    const jumps = steps.filter((d) => d > 1);
+    expect(jumps.length).toBeLessThanOrEqual(1);
+    expect(steps.filter((d) => d <= 1).reduce((a, b) => a + b, 0)).toBeLessThan(25);
+  });
+
+  it('the hidden jump mid-cable lands exactly where the camera reappears', () => {
+    const before = (() => { let t = LAN_PHASES.tunnel[0]; let last = at(t).position; let jumpFrom = last;
+      for (; t <= LAN_PHASES.tunnel[1]; t += 0.0005) { const p = at(t).position; if (p.distanceTo(last) > 1) { jumpFrom = last; return [jumpFrom, p]; } last = p; }
+      return [jumpFrom, last]; })();
+    const L = lanToDesk.getLength();
+    expect(before[0].distanceTo(lanToDesk.getPointAt(LAN_JUMP[0] / L))).toBeLessThan(1);
+    expect(before[1].distanceTo(lanToDesk.getPointAt(LAN_JUMP[1] / L))).toBeLessThan(1);
+  });
+
+  it('keeps the coloured pairs in place across that jump: ahead of the camera, the same wires before and after', () => {
+    for (let pair = 0; pair < 4; pair++) for (const side of [0, 1]) for (let y = 0; y <= 26; y += 0.5) {
+      const a = wireOffset(pair, side, LAN_JUMP[0] + y); const b = wireOffset(pair, side, LAN_JUMP[1] + y);
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1]), `pair ${pair}/${side} at +${y}`).toBeLessThan(1e-9);
     }
   });
 
@@ -211,10 +261,18 @@ describe('réseau → poste (dans le câble réseau)', () => {
   });
 });
 
-describe('réseau : VLAN', () => {
-  it('has three VLANs of two machines each', () => {
+describe('switch : VLAN', () => {
+  it('has three VLANs, each its own colour, on distinct switch ports', () => {
     expect(VLANS.length).toBe(3);
-    for (const v of VLANS) expect(v.machines).toBe(2);
+    const ports = VLANS.flatMap((v) => v.ports);
+    expect(new Set(ports).size).toBe(ports.length);
+    for (const p of ports) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThan(24); }
+    const colours = VLANS.map((v) => v.color.getHexString());
+    expect(new Set(colours).size).toBe(3);
+  });
+
+  it('the camera’s cord belongs to a VLAN', () => {
+    expect(VLANS.some((v) => v.ports.includes(DESK_PORT))).toBe(true);
   });
 });
 
@@ -243,9 +301,9 @@ describe('le parcours complet', () => {
   it('never turns the view fast, from the home to the contact (calm site)', () => {
     const tier = 'high' as const;
     const earth = createEarth(tier); const desk = createDesk(tier);
-    const scenes = [createAccueil(), createServer(tier), earth, createFirewall(tier), createNetwork(tier), desk];
+    const scenes = [createAccueil(), createServer(tier), earth, createFirewall(tier), createInfra(), desk];
     const keys = [...scenes.map((s) => s.key('center', tier)), desk.contactKey!(tier)];
-    const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork(), 4: networkToDesk(lanToDesk) });
+    const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToSwitch(), 4: networkToDesk(lanToDesk) });
     const k: CameraKey = { position: new Vector3(), target: new Vector3() };
     const dp = 0.0005; let prev: Vector3 | null = null; let worst = 0; let at = 0;
     for (let p = 0; p <= 6; p += dp) {

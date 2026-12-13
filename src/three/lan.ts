@@ -1,39 +1,33 @@
-// The network cable that carries the visitor from the switch to the workstation. Outside, a grey
-// patch cable. Inside (drawn only once the camera is in), the jacket's inner wall and the four
-// twisted pairs of copper wires, each in its colour, winding around the camera.
+// The network cable that carries the visitor from the patch panel to the workstation. Outside, a
+// thin grey cable (hidden behind the panel, then far from any scene). Inside (drawn only once the camera
+// is in), the jacket's inner wall and the four twisted pairs of copper wires, each in its colour, winding around the camera.
 import {
-  CatmullRomCurve3, Color, Curve, DoubleSide, Group, Mesh, MeshStandardMaterial, ShaderMaterial, TubeGeometry, Vector3,
+  CatmullRomCurve3, Color, Curve, DoubleSide, Group, Mesh, MeshStandardMaterial, ShaderMaterial, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { SCENE_CENTERS } from './layout';
 import type { QualityTier } from './types';
-import { DESK_PORT, FLOOR, NETWORK_CENTER, portPosition } from './scenes/network';
+import { DESK_JACK, DESK_PLUG_END } from './scenes/firewall';
 import { TOWER_PORT } from './scenes/desk';
 
 /** Radius of the inside of the cable, as the camera sees it (world units). */
 export const LAN_RADIUS = 0.5;
 
-const n = (x: number, y: number, z: number) => NETWORK_CENTER.clone().add(new Vector3(x, y, z));
-const port = portPosition(DESK_PORT).add(NETWORK_CENTER);
 const DESK = SCENE_CENTERS.desk;
 
-/** Where the camera goes into the cable: on the floor, just past the rack, where its long straight run begins. */
-export const LAN_ENTRY = new Vector3(-35.5, NETWORK_CENTER.y + FLOOR + 0.6, -201.4);
+/** Where the camera goes into the cable: where the patch cord plugs into the patch panel. */
+export const LAN_ENTRY = DESK_JACK.clone();
 /** Where the camera leaves it: under the desk, at the end of that straight run, before its last bends. */
 export const LAN_EXIT = DESK.clone().add(new Vector3(-0.6, 0.15, 7.5));
 const run = (f: number) => LAN_ENTRY.clone().lerp(LAN_EXIT, f);
 const heading = LAN_EXIT.clone().sub(LAN_ENTRY).setY(0).normalize();
 
 /**
- * From the switch port, down in front of the rack to the floor, then one long straight run (rising
- * very slightly) from the network room to the workstation, the only part the camera travels; then,
- * unseen, around the back of the tower and up into its port.
+ * From the cord's plug, into the patch panel, then one long straight run (falling very slightly) out
+ * of the back of the rack, through the wall, to the workstation: the only part the camera travels;
+ * then, unseen, around the back of the tower and up into its port.
  */
 export const lanToDesk = new CatmullRomCurve3([
-  port,
-  port.clone().add(new Vector3(0, -0.02, 0.5)),
-  port.clone().add(new Vector3(0.1, -1.0, 1.0)),
-  port.clone().add(new Vector3(0.9, -1.9, 1.05)),
-  LAN_ENTRY.clone().lerp(LAN_EXIT, -0.035),
+  DESK_PLUG_END,
   LAN_ENTRY,
   run(0.25), run(0.5), run(0.75),
   LAN_EXIT,
@@ -44,6 +38,31 @@ export const lanToDesk = new CatmullRomCurve3([
   TOWER_PORT.clone().add(new Vector3(0, 0, -0.25)),
   TOWER_PORT,
 ], false, 'centripetal');
+
+/** Distance the camera travels inside the cable (world units): its middle is cut, unseen. */
+export const LAN_TRAVEL = 20;
+const nearestU = (p: Vector3) => {
+  let best = 0; let bestD = Infinity;
+  for (let i = 0; i <= 8000; i++) { const d = lanToDesk.getPointAt(i / 8000).distanceToSquared(p); if (d < bestD) { bestD = d; best = i / 8000; } }
+  return best;
+};
+/** Where the camera goes in and comes out, as fractions of the cable's length. */
+export const LAN_U0 = nearestU(LAN_ENTRY);
+export const LAN_U1 = nearestU(LAN_EXIT);
+const LENGTH = lanToDesk.getLength();
+const travel = Math.min(LAN_TRAVEL, LENGTH * (LAN_U1 - LAN_U0));
+/** The cut, as distances along the cable: the camera leaves the first, reappears at the second. */
+export const LAN_JUMP: [number, number] = [LAN_U0 * LENGTH + travel / 2, LAN_U1 * LENGTH - travel / 2];
+/** Past the cut, the wires' lay continues from where the camera left it: the colours never swap places. */
+const layAlong = (along: number) => (along >= LAN_JUMP[1] ? along - (LAN_JUMP[1] - LAN_JUMP[0]) : along);
+
+/** Where wire `side` of pair `pair` sits around the cable's axis, `along` units from its start. */
+export function wireOffset(pair: number, side: number, along: number): [number, number] {
+  const a = layAlong(along);
+  const lay = pair * Math.PI / 2 + a * 0.18; // the pairs around the axis
+  const twist = a * (3.6 + pair * 0.45) + side * Math.PI; // each pair, its own lay length
+  return [Math.cos(lay) * 0.31 + Math.cos(lay + twist) * 0.05, Math.sin(lay) * 0.31 + Math.sin(lay + twist) * 0.05];
+}
 
 /** The camera's background inside the cable: the jacket's grey, far away. */
 export const LAN_FAR = new Color(0.006, 0.008, 0.009);
@@ -60,11 +79,7 @@ class Wire extends Curve<Vector3> {
   }
   getPoint(t: number, out = new Vector3()) {
     const i = Math.min(SEGMENTS, Math.round(t * SEGMENTS));
-    const along = t * this.length;
-    const lay = this.pair * Math.PI / 2 + along * 0.18; // the pairs around the axis
-    const twist = along * (3.6 + this.pair * 0.45) + this.side * Math.PI; // each pair, its own lay length
-    const cx = Math.cos(lay) * 0.31 + Math.cos(lay + twist) * 0.05;
-    const cy = Math.sin(lay) * 0.31 + Math.sin(lay + twist) * 0.05;
+    const [cx, cy] = wireOffset(this.pair, this.side, t * this.length);
     this.base.getPointAt(t, out);
     return out.addScaledVector(this.frames.normals[i], cx).addScaledVector(this.frames.binormals[i], cy);
   }
@@ -76,7 +91,7 @@ const PAIRS = [new Color(0xd9822b), new Color(0x3f9c5a), new Color(0x3d6fb3), ne
 
 function wireMaterial(color: Color, striped: boolean, length: number) {
   return new ShaderMaterial({
-    uniforms: { uColor: { value: color }, uStriped: { value: striped ? 1 : 0 }, uLength: { value: length }, uTime: { value: 0 }, uFade: { value: 0 } },
+    uniforms: { uColor: { value: color }, uStriped: { value: striped ? 1 : 0 }, uLength: { value: length }, uTime: { value: 0 }, uFade: { value: 0 }, uJump: { value: new Vector2(...LAN_JUMP) } },
     vertexShader: /* glsl */`
       varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDist;
       void main() {
@@ -86,10 +101,11 @@ function wireMaterial(color: Color, striped: boolean, length: number) {
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
-      uniform vec3 uColor; uniform float uStriped, uLength, uTime, uFade;
+      uniform vec3 uColor; uniform float uStriped, uLength, uTime, uFade; uniform vec2 uJump;
       varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying float vDist;
       void main() {
         float along = vUv.x * uLength;
+        if (along >= uJump.y) along -= uJump.y - uJump.x;
         vec3 base = uColor;
         if (uStriped > 0.5) base = mix(vec3(0.55, 0.56, 0.55), uColor, step(0.62, fract(along * 1.4)));
         float nv = max(dot(normalize(vN), normalize(vV)), 0.0);
@@ -110,10 +126,11 @@ const jacketShader = {
     varying vec2 vUv; varying float vDist;
     void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vDist = -mv.z; gl_Position = projectionMatrix * mv; }`,
   fragmentShader: /* glsl */`
-    uniform float uFade, uLength;
+    uniform float uFade, uLength; uniform vec2 uJump;
     varying vec2 vUv; varying float vDist;
     void main() {
       float along = vUv.x * uLength;
+      if (along >= uJump.y) along -= uJump.y - uJump.x;
       // Grey PVC: fine lengthwise grain, and the faint ridges the pairs press into it.
       float grain = pow(abs(sin(vUv.y * 3.14159 * 60.0)), 8.0) * 0.012;
       float ridge = 0.5 + 0.5 * sin(vUv.y * 6.28318 * 4.0 + along * 0.18 * 4.0);
@@ -134,7 +151,7 @@ export function createLan(tier: QualityTier = 'high'): Lan {
   const inner = new Group();
   inner.visible = false;
   group.add(inner);
-  const jacketUniforms = { uFade: { value: 0 }, uLength: { value: length } };
+  const jacketUniforms = { uFade: { value: 0 }, uLength: { value: length }, uJump: { value: new Vector2(...LAN_JUMP) } };
   const jacket = new Mesh(new TubeGeometry(lanToDesk, SEGMENTS, LAN_RADIUS, 32, false),
     new ShaderMaterial({ ...jacketShader, uniforms: jacketUniforms, side: DoubleSide, transparent: true, depthWrite: true, fog: false, toneMapped: false }));
   jacket.frustumCulled = false;

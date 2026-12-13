@@ -16,9 +16,8 @@ import { QUALITY } from './quality';
 import { buildRoute } from './route';
 import { createAccueil, createServer } from './scenes/server';
 import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
-import { earthToFirewall, fiberToEarth, firewallToNetwork, networkToDesk, pullBack } from './transitions';
-import { createFirewall } from './scenes/firewall';
-import { createNetwork } from './scenes/network';
+import { earthToFirewall, fiberToEarth, firewallToSwitch, networkToDesk, pullBack } from './transitions';
+import { createFirewall, createInfra } from './scenes/firewall';
 import { createDesk, SCREEN_CENTER, SCREEN_H, SCREEN_W } from './scenes/desk';
 import { createLan, LAN_FAR, lanToDesk } from './lan';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
@@ -32,7 +31,7 @@ function createScenes(tier: QualityTier, earth: SceneModule, desk: SceneModule):
     createServer(tier),
     earth,
     createFirewall(tier),
-    createNetwork(tier),
+    createInfra(),
     desk,
   ];
 }
@@ -77,20 +76,19 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   // The home is the server: wait for it before showing the decor.
   const lan = createLan(tier);
   scene.add(lan.group);
-  const [serverModel, firewallModel, networkModel, deskModel] = await Promise.all([
-    loadModel('server'), loadModel('firewall'), loadModel('network'), loadModel('desk')]);
-  const tower = networkModel.scene.getObjectByName('tower');
+  const [serverModel, firewallModel, towerModel, deskModel] = await Promise.all([
+    loadModel('server'), loadModel('firewall'), loadModel('tower'), loadModel('desk')]);
+  const tower = towerModel.scene.getObjectByName('tower');
   if (tower) desk.setTower(tower.clone(true));
   desk.attachModel?.(deskModel);
   scenes[1].attachModel?.(serverModel);
   scenes[3].attachModel?.(firewallModel);
-  scenes[4].attachModel?.(networkModel);
   // The Earth's maps come later, in the background; until then the globe is plain ocean blue.
   if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night, relief, clouds]) => earth.setTextures(day, night, relief, clouds)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));
-  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork(), 4: networkToDesk(lanToDesk) });
+  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToSwitch(), 4: networkToDesk(lanToDesk) });
 
   let composer: EffectComposer | null = null;
   if (q.bloom) {

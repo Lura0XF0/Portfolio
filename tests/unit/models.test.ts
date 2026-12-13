@@ -9,10 +9,10 @@ import { describe, expect, it } from 'vitest';
 const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
   server: [600, [['anchor_cable', 1], [/^led_act_\d\d$/, 12], [/^led_flt_\d\d$/, 12],
     ['led_power', 1], ['led_uid', 1], ['led_health', 1], ['chassis', 1], ['rack', 1]]],
-  firewall: [450, [['anchor_holo', 1], [/^anchor_port_\d$/, 4], [/^led_link_\d\d$/, 8], [/^led_act_\d\d$/, 8],
-    ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1], ['chassis', 1], ['plugs', 1], ['rack', 1]]],
-  network: [600, [['switch', 1], ['rack', 1], ['tower', 1], ['tower_body', 1], [/^led_port_\d\d$/, 48], [/^anchor_port_\d\d$/, 48],
-    ['led_sys', 1], ['led_tower_power', 1], ['led_tower_disk', 1], ['anchor_tower_lan', 1]]],
+  firewall: [700, [['fw', 1], ['switch', 1], ['shelf', 1], ['anchor_lcd', 1], ['anchor_floor', 1], ['anchor_ont', 1],
+    [/^anchor_port_\d$/, 4], [/^led_link_\d\d$/, 8], [/^led_act_\d\d$/, 8], ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1],
+    [/^led_port_\d\d$/, 24], [/^anchor_sw_\d\d$/, 24], [/^anchor_pp_\d_\d\d$/, 48], ['led_sw_pwr', 1], ['led_sw_sys', 1]]],
+  tower: [250, [['tower', 1], ['tower_body', 1], ['led_tower_power', 1], ['led_tower_disk', 1], ['anchor_tower_lan', 1]]],
   desk: [650, [['desk_frame', 1], ['monitor', 1], ['keyboard', 1], ['mouse', 1], ['anchor_screen', 1], ['anchor_tower', 1]]],
 };
 
