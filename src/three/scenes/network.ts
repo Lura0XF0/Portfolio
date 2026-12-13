@@ -44,12 +44,18 @@ interface Machine { vlan: Vlan; x: number; port: number; cable: CatmullRomCurve3
 function cableTo(port: number, towerX: number): CatmullRomCurve3 {
   const p = portPosition(port);
   const backZ = TOWER_Z - TOWER_DEPTH - 0.25;
-  return new CatmullRomCurve3([
+  // Along the floor in front of the towers (where the packets show), then along the tower's inner side.
+  const side = towerX + (towerX > 0.5 ? -1.25 : 1.25);
+  const y = FLOOR + 0.04;
+  const rough = new CatmullRomCurve3([
     p, p.clone().add(new Vector3(0, -0.02, 0.35)), new Vector3(p.x * 1.02, p.y - 0.6, 0.75),
-    new Vector3(p.x * 1.05, FLOOR + 0.05, 0.9), new Vector3(p.x * 1.1, FLOOR + 0.05, -1.2),
-    new Vector3(towerX * 0.7 + p.x * 0.3, FLOOR + 0.05, backZ + 0.6), new Vector3(towerX + 0.3, FLOOR + 0.05, backZ),
-    new Vector3(towerX + 0.3, FLOOR + 1.2, backZ + 0.15), new Vector3(towerX + 0.3, FLOOR + 1.6, backZ + 0.24),
-  ].map((v) => v.add(NETWORK_CENTER)), false, 'centripetal');
+    new Vector3(p.x * 1.05, y, 1.2), new Vector3(p.x * 0.5 + side * 0.5, y, -1.6),
+    new Vector3(side, y, TOWER_Z + 0.6), new Vector3(side, y, backZ + 0.4),
+    new Vector3(towerX + 0.3, y, backZ), new Vector3(towerX + 0.3, FLOOR + 1.2, backZ + 0.15), new Vector3(towerX + 0.3, FLOOR + 1.6, backZ + 0.24),
+  ], false, 'centripetal');
+  // Resampled and kept above the floor (the spline would dip into it where the cable turns).
+  const pts = rough.getSpacedPoints(160).map((v) => { v.y = Math.max(v.y, FLOOR + 0.035); return v.add(NETWORK_CENTER); });
+  return new CatmullRomCurve3(pts, false, 'centripetal');
 }
 
 function label(text: string, color: string): Mesh | null {
@@ -123,18 +129,19 @@ export function createNetwork(tier: QualityTier = 'high'): SceneModule {
   }
 
   // Packets between the machines (a few at a time, calm).
-  const count = tier === 'high' ? 14 : 8;
-  const packets: Packet[] = Array.from({ length: count }, (_, i) => ({ from: 0, to: 1, s: 0, speed: 3.2, wait: i * 0.3 }));
+  const count = tier === 'high' ? 22 : 12;
+  const packets: Packet[] = Array.from({ length: count }, (_, i) => ({ from: 0, to: 1, s: 0, speed: 2.4, wait: i * 0.25 }));
   const pick = (pk: Packet, n: number) => {
     pk.from = Math.floor(hash(n, 1) * machines.length) % machines.length;
     pk.to = (pk.from + 1 + Math.floor(hash(n, 2) * (machines.length - 1))) % machines.length;
     // Most traffic stays inside a VLAN; now and then a machine tries another one and is refused.
     if (hash(n, 3) < 0.6) pk.to = machines.findIndex((m, j) => j !== pk.from && m.vlan === machines[pk.from].vlan);
-    pk.s = 0; pk.speed = 3 + hash(n, 4) * 1.2;
+    pk.s = 0; pk.speed = 2.2 + hash(n, 4) * 0.8;
   };
   let picks = 0;
-  packets.forEach((pk) => pick(pk, picks++));
-  const dots = new InstancedMesh(new PlaneGeometry(0.36, 0.36), new MeshBasicMaterial({
+  // Spread along their trips from the start, so the network is busy as soon as it shows.
+  packets.forEach((pk, i) => { pick(pk, picks++); pk.wait = 0; pk.s = (i / count) * machines[pk.from].length * 1.6; });
+  const dots = new InstancedMesh(new PlaneGeometry(0.6, 0.6), new MeshBasicMaterial({
     map: glowTexture(), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
   }), count);
   dots.instanceColor = new InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -230,7 +237,7 @@ export function createNetwork(tier: QualityTier = 'high'): SceneModule {
         o.scale.setScalar(Math.max(0, fade));
         o.updateMatrix();
         dots.setMatrixAt(i, o.matrix);
-        dots.setColorAt(i, color.multiplyScalar(1.4 * Math.max(0, fade)));
+        dots.setColorAt(i, color.multiplyScalar(2.2 * Math.max(0, fade)));
       });
       dots.instanceMatrix.needsUpdate = true;
       dots.instanceColor!.needsUpdate = true;

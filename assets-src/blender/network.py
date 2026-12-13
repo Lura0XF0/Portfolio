@@ -47,7 +47,7 @@ for i, name in enumerate(('sys', 'fan', 'psu')):
 PORTS = []
 def jack(x, z, flip):
     """An RJ45 jack; the bottom row is upside down (latch at the top), as on real switches."""
-    sw.box((0.0142, 0.0016, 0.0128), (x, -0.0010, z), 3, 0.0003)
+    sw.box((0.0142, 0.0016, 0.0128), (x, -0.0010, z), 3)
     sw.box((0.0118, 0.0030, 0.0084), (x, -0.0014, z + (0.0008 if flip else -0.0008)), 2)
     sw.box((0.0060, 0.0030, 0.0022), (x, -0.0014, z + (0.0058 if flip else -0.0058)), 2)
     zl = z - 0.0054 if flip else z + 0.0054
@@ -65,7 +65,7 @@ for g in range(4):
 for k in range(4):
     zs = 0.0300 if k < 2 else 0.0146
     xs = 0.188 + (k % 2) * 0.0160
-    sw.box((0.0148, 0.0016, 0.0108), (xs, -0.0010, zs), 3, 0.0003)
+    sw.box((0.0148, 0.0016, 0.0108), (xs, -0.0010, zs), 3)
     sw.box((0.0130, 0.0030, 0.0086), (xs, -0.0014, zs), 2)
 sw.build(net, smooth_angle=0.6)
 
@@ -88,7 +88,7 @@ zp = H + 0.0005 + U / 2
 rk.box((W_BODY + 2 * W_EAR, 0.003, U - 0.001), (0, 0.0005, zp), 2, 0.0006)
 for k in range(24):
     xk = -0.19 + k * 0.0165 + (0.006 if k >= 12 else 0)
-    rk.box((0.0130, 0.0012, 0.0118), (xk, -0.0012, zp - 0.002), 3, 0.0003)
+    rk.box((0.0130, 0.0012, 0.0118), (xk, -0.0012, zp - 0.002), 3)
     rk.box((0.0112, 0.0030, 0.0080), (xk, -0.0016, zp - 0.0028), 1)
     rk.box((0.0120, 0.0003, 0.0040), (xk, -0.0011, zp + 0.0105), 4)
 rk.box((W_BODY + 2 * W_EAR, 0.003, U - 0.001), (0, 0.0005, -U / 2 - 0.0005), 2, 0.0006)   # blank below
@@ -108,11 +108,11 @@ tw.box((TW - 0.036, 0.004, TH - 0.12), (0, -0.0115, TH / 2 - 0.02), 2, 0.002)   
 row = 0
 z = 0.06
 while z < TH - 0.10:                                                               # mesh holes
-    x = -TW / 2 + 0.03 + (0.006 if row % 2 else 0)
+    x = -TW / 2 + 0.03 + (0.008 if row % 2 else 0)
     while x < TW / 2 - 0.028:
-        tw.box((0.0066, 0.0016, 0.0066), (x, -0.0136, z), 4)
-        x += 0.012
-    z += 0.012
+        tw.box((0.0090, 0.0016, 0.0090), (x, -0.0136, z), 4)
+        x += 0.016
+    z += 0.016
     row += 1
 # Top of the front: power button (LED ring), reset, two USB-A, a USB-C, audio jacks, disk LED.
 zt = TH - 0.035

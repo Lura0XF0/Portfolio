@@ -142,13 +142,15 @@ export function createLan(tier: QualityTier = 'high'): Lan {
   const lan: Lan = {
     group, inside: 0,
     update(time, camera) {
-      let d = Infinity;
-      for (const q of samples) d = Math.min(d, q.distanceToSquared(camera));
+      let d = Infinity; let nearest = 0;
+      samples.forEach((q, i) => { const e = q.distanceToSquared(camera); if (e < d) { d = e; nearest = i; } });
       d = Math.sqrt(d);
-      // Past the far end, the camera is out (the end of the cable is where the samples stop).
-      const pastEnd = camera.clone().sub(samples[samples.length - 1]).dot(lanToDesk.getTangentAt(1));
       let fade = Math.min(1, Math.max(0, (LAN_RADIUS * 0.98 - d) / (LAN_RADIUS * 0.12)));
-      if (pastEnd > 0) fade = Math.min(fade, 1 - Math.min(1, pastEnd / 0.6));
+      // Past the far end (the tower's port), the camera is out.
+      if (nearest >= samples.length - 2) {
+        const pastEnd = camera.clone().sub(samples[samples.length - 1]).dot(lanToDesk.getTangentAt(1));
+        if (pastEnd > 0) fade = Math.min(fade, 1 - Math.min(1, pastEnd / 0.6));
+      }
       inner.visible = fade > 0;
       outside.visible = fade < 1;
       jacketUniforms.uFade.value = fade;

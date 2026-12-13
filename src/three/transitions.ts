@@ -166,7 +166,7 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
   const startLook = start.clone().addScaledVector(curve.getTangentAt(U0), 2);
   const end = curve.getPointAt(1);
   const endLook = end.clone().addScaledVector(curve.getTangentAt(1), 2);
-  const front = TOWER_AT.clone().add(new Vector3(0.3, 1.6, 1.2));
+  const front = TOWER_AT.clone().add(new Vector3(0.3, 2.2, 3.2));
   let exit: CatmullRomCurve3 | null = null; let exitTo = NaN;
   const tmp = new Vector3();
   return (t, from, to, out) => {
@@ -183,15 +183,16 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
       out.position.copy(curve.getPointAt(u));
       out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), 2);
     } else {
-      // Out of the cable, through the tower (from its back to its front), then up to the desk.
+      // At the port, a short dark veil: the camera reappears in front of the tower and rises to the desk.
       const s = smooth(T, 1, t);
       if (!exit || exitTo !== to.position.x + to.position.y * 7 + to.position.z * 13) {
         exitTo = to.position.x + to.position.y * 7 + to.position.z * 13;
-        exit = new CatmullRomCurve3([end, front, front.clone().add(new Vector3(-1.5, 2.6, 4)), to.position.clone()], false, 'centripetal');
+        exit = new CatmullRomCurve3([front, front.clone().add(new Vector3(-1.5, 2.6, 4)), to.position.clone()], false, 'centripetal');
       }
       exit.getPointAt(s, out.position);
-      out.target.lerpVectors(endLook, to.target, smooth(0.15, 0.85, s));
+      out.target.lerpVectors(TOWER_AT.clone().add(new Vector3(0, 2, 0)), to.target, smooth(0.1, 0.8, s));
+      return 1 - smooth(T, T + 0.06, t);
     }
-    return 0;
+    return t > T - 0.05 ? smooth(T - 0.05, T, t) : 0;
   };
 }

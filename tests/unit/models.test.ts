@@ -13,6 +13,7 @@ const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
     ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1], ['chassis', 1], ['plugs', 1], ['rack', 1]]],
   network: [600, [['switch', 1], ['rack', 1], ['tower', 1], ['tower_body', 1], [/^led_port_\d\d$/, 48], [/^anchor_port_\d\d$/, 48],
     ['led_sys', 1], ['led_tower_power', 1], ['led_tower_disk', 1], ['anchor_tower_lan', 1]]],
+  desk: [650, [['desk_frame', 1], ['monitor', 1], ['keyboard', 1], ['mouse', 1], ['anchor_screen', 1], ['anchor_tower', 1]]],
 };
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
