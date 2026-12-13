@@ -29,7 +29,7 @@ test('captures', async ({ page }, info) => {
 });
 
 // The decor alone (text hidden), at the moments worth reviewing.
-const DECOR = [1.6, 1.63, 1.65, 1.66, 1.67, 1.69];
+const DECOR = [2.6, 2.66, 3, 3.6, 3.65, 3.7];
 
 test('decor', async ({ page }, info) => {
   const dir = `captures/${info.project.name}/decor`;
@@ -37,7 +37,7 @@ test('decor', async ({ page }, info) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.stage), { timeout: 30000 }).toBe('ready');
   // The CSP blocks injected styles: hide the text through the CSSOM instead.
   await page.evaluate(() => {
-    for (const el of document.querySelectorAll<HTMLElement>('.section__sticky, header, footer, .stage-loader, .stage-flash')) el.style.visibility = 'hidden';
+    for (const el of document.querySelectorAll<HTMLElement>('.section__sticky, header, footer, .stage-loader, .stage-veil')) el.style.visibility = 'hidden';
   });
   for (const p of DECOR) {
     await goToProgress(page, p);

@@ -18,7 +18,8 @@ import { buildRoute } from './route';
 import { createPlaceholder } from './scenes/placeholder';
 import { createAccueil, createServer } from './scenes/server';
 import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
-import { fiberToEarth, pullBack } from './transitions';
+import { earthToFirewall, fiberToEarth, firewallToNetwork, pullBack } from './transitions';
+import { createFirewall } from './scenes/firewall';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
 
 export interface Stage { setProgress(p: number): void; dispose(): void }
@@ -29,7 +30,7 @@ function createScenes(tier: QualityTier, earth: SceneModule): SceneModule[] {
     createAccueil(),
     createServer(tier),
     earth,
-    createPlaceholder('securite', SCENE_CENTERS.firewall),
+    createFirewall(tier),
     createPlaceholder('infra', SCENE_CENTERS.network),
     createPlaceholder('postes', SCENE_CENTERS.desk),
   ];
@@ -71,13 +72,15 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const fiber = createFiber();
   scene.add(fiber.group);
   // The home is the server: wait for it before showing the decor.
-  scenes[1].attachModel?.(await loadModel('server'));
+  const [serverModel, firewallModel] = await Promise.all([loadModel('server'), loadModel('firewall')]);
+  scenes[1].attachModel?.(serverModel);
+  scenes[3].attachModel?.(firewallModel);
   // The Earth's maps come later, in the background; until then the globe is plain ocean blue.
   if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night]) => earth.setTextures(day, night)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));
-  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS) });
+  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork() });
 
   let composer: EffectComposer | null = null;
   if (q.bloom) {
@@ -88,7 +91,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     composer.addPass(new OutputPass());
   }
 
-  const flashEl = document.querySelector<HTMLElement>('.stage-flash');
+  const veilEl = document.querySelector<HTMLElement>('.stage-veil');
   const key = blankKey();
   const look = new Vector3();
   const pointer = new Vector2();
@@ -105,7 +108,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05);
     const time = clock.elapsedTime;
-    const { flash } = route.sample(progress, key);
+    const { veil } = route.sample(progress, key);
     const resting = progress - Math.floor(progress) < 0.4;
     parallax += ((resting && tier === 'high' ? 1 : 0) - parallax) * Math.min(1, dt * 3);
     camera.position.set(key.position.x + pointer.x * 0.18 * parallax, key.position.y - pointer.y * 0.1 * parallax, key.position.z);
@@ -116,7 +119,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     scenes.forEach((s, i) => {
       s.group.visible = fiber.inside < 0.99 && (s.visibleAt ? s.visibleAt(progress) : Math.abs(progress - i) < 1);
     });
-    scenes.forEach((s, i) => s.update(time, dt, s.group.visible && (Math.abs(progress - i) < 1.3 || (i === scenes.length - 1 && progress > 5)), camera.position));
+    scenes.forEach((s, i) => s.update(time, dt, s.group.visible && (Math.abs(progress - i) < 1.3 || (i === scenes.length - 1 && progress > 5)), camera.position, progress));
     // The air around the camera (under the sea, in the sky) and clipping planes fitted to its scale.
     air.background.copy(BG); air.fog = 0.035;
     let clip: [number, number] | null = null;
@@ -132,7 +135,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     // Accueil: the LEDs start out of focus and sharpen as the camera backs away.
     const blur = blurMax * (1 - Math.min(1, Math.max(0, (progress - 0.4) / 0.6)));
     if (Math.abs(blur - lastBlur) > 0.05) { canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : ''; lastBlur = blur; }
-    if (flashEl) flashEl.style.opacity = flash > 0 ? String(flash) : '';
+    if (veilEl) veilEl.style.opacity = veil > 0 ? String(veil) : '';
     render();
     if (running) raf = requestAnimationFrame(frame);
   };

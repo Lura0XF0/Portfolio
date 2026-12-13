@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { SCENE_CENTERS } from '../../src/three/layout';
 import {
-  EARTH_CENTER, EARTH_RADIUS, SEA_POINT, SEA_LAT_LON, SEABED_DEPTH, geoToWorld, createEarth, HUBS, LINKS,
+  EARTH_CENTER, EARTH_RADIUS, SEA_POINT, SEA_LAT_LON, SEABED_DEPTH, geoToWorld, createEarth, FRANCE_LAT_LON, FRANCE_SPIN, HUBS, LINKS,
 } from '../../src/three/scenes/earth';
 
 describe('la Terre', () => {
@@ -64,5 +64,29 @@ describe('la Terre tourne et on y voit Internet', () => {
     for (const [a, b] of LINKS) { expect(names.has(a)).toBe(true); expect(names.has(b)).toBe(true); }
     expect(LINKS.some(([a, b]) => a === 'Marseille' || b === 'Marseille')).toBe(true);
     expect(LINKS.some(([a, b]) => a === 'Honolulu' || b === 'Honolulu')).toBe(true);
+  });
+});
+
+describe('la France', () => {
+  it('est bien visible depuis la caméra au repos une fois la Terre tournée', () => {
+    const earth = createEarth('high');
+    const key = earth.key('center', 'high');
+    const france = geoToWorld(...FRANCE_LAT_LON, 0, FRANCE_SPIN).sub(EARTH_CENTER).normalize();
+    const toCamera = key.position.clone().sub(EARTH_CENTER).normalize();
+    expect(france.dot(toCamera)).toBeGreaterThan(0.55);
+  });
+  it('est vraiment en France', () => {
+    const [lat, lon] = FRANCE_LAT_LON;
+    expect(lat).toBeGreaterThan(43); expect(lat).toBeLessThan(49);
+    expect(lon).toBeGreaterThan(-1); expect(lon).toBeLessThan(6);
+  });
+  it('tourne vers la France pendant le passage au pare-feu, et revient au Pacifique avant la Formation', () => {
+    const earth = createEarth('high');
+    const key = earth.key('center', 'high');
+    for (let i = 0; i < 300; i++) earth.update(i / 60, 1 / 60, true, key.position, 2.6);
+    expect(Math.abs(earth.spin() - FRANCE_SPIN)).toBeLessThan(0.01);
+    const low = SEA_POINT.clone().add(new Vector3(0, 30, 0));
+    for (let i = 0; i < 300; i++) earth.update(5 + i / 60, 1 / 60, true, low, 1.9);
+    expect(Math.abs(earth.spin())).toBeLessThan(0.01);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FADE, REST_END, progressFromScroll, restScrollY, scrollYForProgress, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
+import { FADE, REST_END, progressFor, progressFromScroll, restScrollY, scrollYForProgress, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
 
 const tops = [0, 2400, 4800, 7200, 9600, 12000, 14400];
 
@@ -87,5 +87,15 @@ describe('scrollYForProgress', () => {
   it('is the inverse of progressFromScroll', async () => {
     const { scrollYForProgress } = await import('../../src/scripts/scroll/progress');
     for (const p of [0, 0.3, 2, 2.75, 6]) expect(progressFromScroll(scrollYForProgress(p, tops), tops)).toBeCloseTo(p, 6);
+  });
+});
+
+describe('progressFor', () => {
+  it('is the progress at which transition `from` reaches t', () => {
+    for (const t of [0.1, 0.35, 0.6, 0.9]) {
+      const p = progressFor(2, t);
+      expect(transitionPhase(p).from).toBe(2);
+      expect(transitionPhase(p).t).toBeCloseTo(t, 6);
+    }
   });
 });

@@ -40,8 +40,8 @@ describe('buildRoute', () => {
     }
   });
 
-  it('has no flash outside transitions', () => {
-    for (const p of [0, 1.2, 3, 6]) expect(route.sample(p, blank()).flash).toBe(0);
+  it('has no veil outside transitions', () => {
+    for (const p of [0, 1.2, 3, 6]) expect(route.sample(p, blank()).veil).toBe(0);
   });
 
   it('uses a custom transition when one is given', () => {
@@ -52,7 +52,7 @@ describe('buildRoute', () => {
     };
     const custom = buildRoute(keys, { 2: lift });
     const out = blank();
-    expect(custom.sample(2.7, out).flash).toBe(0.5);
+    expect(custom.sample(2.7, out).veil).toBe(0.5);
     expect(out.position.y).toBe(50);
   });
 });

@@ -1,9 +1,10 @@
 // Camera moves between two resting keys. Each writes the camera into `out` and returns the
-// strength (0..1) of the light flash over the screen.
-import { Vector3, type Curve } from 'three';
+// strength (0..1) of a dark veil over the scene (to hide a cut), 0 almost always.
+import { CatmullRomCurve3, Vector3, type Curve } from 'three';
 import type { Transition } from './route';
 import { FIBER_EXIT, fiberWarp } from './fiber';
-import { EARTH_CENTER, EARTH_RADIUS, SEA_POINT } from './scenes/earth';
+import { EARTH_CENTER, EARTH_RADIUS, FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld, SEA_POINT } from './scenes/earth';
+import { ACCEPT_ENTRY, acceptLane, CUT_PROGRESS } from './scenes/firewall';
 import { SERVER_FOCUS } from './scenes/server';
 
 const smooth = (a: number, b: number, x: number) => {
@@ -81,6 +82,71 @@ export function fiberToEarth(curve: Curve<Vector3>, radius: number): Transition 
       dir.copy(dir0).lerp(dir1, smooth(0.05, 1, s)).normalize();
       out.position.copy(EARTH_CENTER).addScaledVector(dir, EARTH_RADIUS + alt);
       out.target.lerpVectors(ahead, to.target, smooth(0.12, 1, s));
+    }
+    return 0;
+  };
+}
+
+/** When, in the Earth → firewall transition, the view cuts from the sky of France to the firewall room. */
+export const CUT = CUT_PROGRESS;
+/** Altitude above France when the veil is fully closed (world units). */
+const FRANCE_LOW = 10;
+
+/**
+ * Formation → Sécurité réseau: the globe has turned France towards the camera; the camera dives
+ * towards it, a dark veil closes over the sky of France, and opens again in the firewall room,
+ * the camera gliding up to the rack.
+ */
+export function earthToFirewall(): Transition {
+  const france = geoToWorld(...FRANCE_LAT_LON, 0, FRANCE_SPIN);
+  const up = france.clone().sub(EARTH_CENTER).normalize();
+  const dir = new Vector3(); const dir0 = new Vector3(); const start = new Vector3();
+  return (t, from, to, out) => {
+    if (t <= CUT) {
+      const s = t / CUT;
+      dir0.copy(from.position).sub(EARTH_CENTER);
+      const a0 = dir0.length() - EARTH_RADIUS; dir0.normalize();
+      // Steady in feel: the altitude shrinks geometrically, the direction swings over to France.
+      const alt = a0 * Math.pow(FRANCE_LOW / a0, Math.pow(s, 1.6)); // slow at first, while the globe turns
+      dir.copy(dir0).lerp(up, smooth(0, 0.85, s)).normalize();
+      out.position.copy(EARTH_CENTER).addScaledVector(dir, EARTH_RADIUS + alt);
+      out.target.lerpVectors(from.target, france, smooth(0, 0.6, s));
+      return smooth(CUT - 0.12, CUT, t);
+    }
+    const s = (t - CUT) / (1 - CUT);
+    start.copy(to.position).add(new Vector3(0, 2.5, 14));
+    const k = 1 - (1 - s) * (1 - s);
+    out.position.lerpVectors(start, to.position, k);
+    out.target.copy(to.target).add(new Vector3(0, 0.6 * (1 - k), 0));
+    return 1 - smooth(CUT, CUT + 0.18, t);
+  };
+}
+
+/** Sécurité réseau → Infrastructure: into the « accepté » lane, along it behind the rack, out into the network. */
+export function firewallToNetwork(): Transition {
+  const approach = ACCEPT_ENTRY.clone().add(new Vector3(0, 0, 2.4));
+  const path = new CatmullRomCurve3([approach, ...acceptLane.points.slice(1)], false, 'centripetal');
+  const ahead = new Vector3(); const p = new Vector3();
+  const IN = 0.22; const OUT = 0.86;
+  return (t, from, to, out) => {
+    if (t <= IN) {
+      const s = smooth(0, IN, t);
+      out.position.lerpVectors(from.position, approach, s);
+      out.target.lerpVectors(from.target, ACCEPT_ENTRY, s);
+    } else if (t <= OUT) {
+      const s = smooth(IN, OUT, t);
+      const u = 0.5 * s + 0.5 * s * s * (3 - 2 * s); // gentle at the entrance, still moving at the exit
+      path.getPointAt(u, out.position);
+      path.getPointAt(Math.min(1, u + 0.03), ahead);
+      if (u + 0.03 > 1) ahead.copy(out.position).addScaledVector(path.getTangentAt(1, p), 2);
+      out.target.copy(ahead);
+      if (t < IN + 0.04) out.target.lerpVectors(ACCEPT_ENTRY, ahead, smooth(IN, IN + 0.04, t));
+    } else {
+      const s = smooth(OUT, 1, t);
+      path.getPointAt(1, p);
+      out.position.lerpVectors(p, to.position, s);
+      ahead.copy(p).addScaledVector(path.getTangentAt(1), 2);
+      out.target.lerpVectors(ahead, to.target, s);
     }
     return 0;
   };

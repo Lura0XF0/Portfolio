@@ -59,3 +59,10 @@ export function scrollYForProgress(p: number, tops: number[], rest?: number): nu
   if (f <= REST_END) return tops[i] + (f / REST_END) * rest;
   return tops[i] + rest + ((f - REST_END) / (1 - REST_END)) * (span - rest);
 }
+
+/** The progress at which transition `from` (eased) reaches `t`: the inverse of transitionPhase. */
+export function progressFor(from: number, t: number): number {
+  // Inverse of smoothstep on [0, 1]: x = 0.5 - sin(asin(1 - 2t) / 3).
+  const x = 0.5 - Math.sin(Math.asin(1 - 2 * clamp(t, 0, 1)) / 3);
+  return from + REST_END + x * (1 - REST_END);
+}

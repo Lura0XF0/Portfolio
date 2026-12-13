@@ -15,8 +15,8 @@ export interface SceneModule {
   id: SectionId;
   group: Group;
   key(side: Side, tier: QualityTier): CameraKey;
-  /** `active` is false when the scene is far from the camera: its animations freeze. */
-  update(time: number, dt: number, active: boolean, camera: Vector3): void;
+  /** `active` is false when the scene is far from the camera: its animations freeze. `progress` is the scroll progress. */
+  update(time: number, dt: number, active: boolean, camera: Vector3, progress?: number): void;
   attachModel?(gltf: GLTF): void;
   /** Whether the scene is drawn at progress `p` (default: within one section of its own). */
   visibleAt?(p: number): boolean;

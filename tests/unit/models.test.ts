@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
   server: [600, [['anchor_cable', 1], [/^led_act_\d\d$/, 12], [/^led_flt_\d\d$/, 12],
     ['led_power', 1], ['led_uid', 1], ['led_health', 1], ['chassis', 1], ['rack', 1]]],
+  firewall: [450, [['anchor_holo', 1], [/^anchor_port_\d$/, 4], [/^led_link_\d\d$/, 8], [/^led_act_\d\d$/, 8],
+    ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1], ['chassis', 1], ['plugs', 1], ['rack', 1]]],
 };
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);

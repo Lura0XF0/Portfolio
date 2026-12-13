@@ -240,8 +240,9 @@ html.is-staged .section__text { will-change: opacity, transform; }
   .button { min-height: 2.75rem; padding: 0 var(--space-4); }
 }
 
-/* ---------- Décor : chargement, flash de transition, repli ---------- */
-.stage-flash { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: #cff7ff; opacity: 0; }
+/* ---------- Décor : chargement, voile de transition, repli ---------- */
+/* A dark veil that hides the one cut of the route (from the sky of France to the firewall). */
+.stage-veil { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: var(--c-bg); opacity: 0; }
 .stage-loader {
   position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 11; pointer-events: none; opacity: 0;
   background: linear-gradient(90deg, transparent, var(--c-accent), transparent) 0 0 / 40% 100% no-repeat;

@@ -30,7 +30,7 @@ const url = new URL(path, META.url).href;
   </head>
   <body>
     {withStage && <canvas class="stage" aria-hidden="true" tabindex="-1"></canvas>}
-    {withStage && <div class="stage-flash" aria-hidden="true"></div>}
+    {withStage && <div class="stage-veil" aria-hidden="true"></div>}
     {withStage && <div class="stage-loader" aria-hidden="true"></div>}
     <Header home={path === '/'} />
     <slot />

@@ -5,6 +5,8 @@ import {
   AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, FrontSide, Group, LineSegments, Mesh, Points, PointsMaterial,
   Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
 } from 'three';
+import { progressFor, REST_END } from '../../scripts/scroll/progress';
+import { CUT_PROGRESS } from './firewall';
 import { SCENE_CENTERS } from '../layout';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from '../types';
 import { createUndersea, UNDERWATER, UNDERWATER_FOG } from './undersea';
@@ -38,10 +40,31 @@ export const EARTH_ROTATION = (() => {
   return q2.multiply(q1);
 })();
 
-/** World position of a latitude/longitude at an altitude above the sea (world units). */
-export function geoToWorld(lat: number, lon: number, altitude: number): Vector3 {
-  return unitGeo(lat, lon).applyQuaternion(EARTH_ROTATION).multiplyScalar(EARTH_RADIUS + altitude).add(EARTH_CENTER);
+/** The polar axis, in world coordinates: the Earth turns around it. */
+const POLAR_AXIS = new Vector3(0, 1, 0).applyQuaternion(EARTH_ROTATION);
+
+/** World position of a latitude/longitude at an altitude above the sea (world units), the globe turned by `spin`. */
+export function geoToWorld(lat: number, lon: number, altitude: number, spin = 0): Vector3 {
+  const q = new Quaternion().setFromAxisAngle(POLAR_AXIS, spin).multiply(EARTH_ROTATION);
+  return unitGeo(lat, lon).applyQuaternion(q).multiplyScalar(EARTH_RADIUS + altitude).add(EARTH_CENTER);
 }
+
+/** Where the camera rests: far enough to see the whole Earth, above the Mediterranean. */
+const KEY_DIR = new Vector3(0.25, 1, 0.55).normalize();
+
+/** Centre of France: the camera dives there on its way to the firewall. */
+export const FRANCE_LAT_LON: [number, number] = [46.6, 2.4];
+
+/** The turn of the globe that puts France in front of the camera at rest. */
+export const FRANCE_SPIN = (() => {
+  let best = 0; let bestDot = -Infinity;
+  for (let i = 0; i < 3600; i++) {
+    const a = -Math.PI + (i / 3600) * Math.PI * 2;
+    const d = geoToWorld(...FRANCE_LAT_LON, 0, a).sub(EARTH_CENTER).normalize().dot(KEY_DIR);
+    if (d > bestDot) { bestDot = d; best = a; }
+  }
+  return best;
+})();
 
 /** Data-centre hubs (latitude, longitude), where submarine and land cables meet. */
 export const HUBS: Record<string, [number, number]> = {
@@ -132,8 +155,6 @@ function network(): Group {
   return net;
 }
 
-/** Where the camera rests: far enough to see the whole Earth, above the Mediterranean. */
-const KEY_DIR = new Vector3(0.25, 1, 0.55).normalize();
 
 const globeShader = (tier: QualityTier) => ({
   uniforms: {
@@ -249,8 +270,10 @@ function stars(count: number): Points {
 
 const SKY = new Color(0x56778c);
 
-/** The polar axis, in world coordinates: the Earth turns around it. */
-const POLAR_AXIS = new Vector3(0, 1, 0).applyQuaternion(EARTH_ROTATION);
+/** From this progress on (leaving the Formation section), the globe turns France to the camera. */
+const FRANCE_FROM = 2 + REST_END - 0.02;
+/** By then (early on the way to the firewall), France faces the camera. */
+const FRANCE_DONE = progressFor(2, 0.15);
 /** One turn in about a minute and a half, west to east. */
 const SPIN_SPEED = (Math.PI * 2) / 90;
 
@@ -279,6 +302,7 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
   const net = network();
   turning.add(net);
   let spin = 0;
+  let leftAt: number | null = null; // the turn of the globe when the visitor left the Formation section
 
   const air = new Mesh(new SphereGeometry(EARTH_RADIUS * 1.03, seg, seg / 2),
     new ShaderMaterial({ ...airShader, side: FrontSide, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false }));
@@ -302,9 +326,9 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
       for (const tex of [day, night]) { tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4; }
       globeMat.uniforms.uDay.value = day; globeMat.uniforms.uNight.value = night; globeMat.uniforms.uHasMaps.value = 1;
     },
-    visibleAt: (p) => p > 1.62 && p < 2.95,
+    visibleAt: (p) => p > 1.62 && p < progressFor(2, CUT_PROGRESS) + 0.004, // until the cut to the firewall
     spin: () => spin,
-    update(time, dt, active, camera) {
+    update(time, dt, active, camera, progress = 2) {
       if (!active) return;
       clouds.material.uniforms.uTime.value = time;
       clouds.rotation.y += dt * 0.004;
@@ -312,10 +336,21 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
       // The Earth turns only while the camera rests far away. As soon as it comes back down
       // (the sea, or France next), the globe turns back to put the exit point on top again.
       const a = altitude(camera);
-      const far = Math.min(1, Math.max(0, (a - EARTH_RADIUS * 1.6) / (EARTH_RADIUS * 0.3)));
-      if (far > 0) spin += dt * SPIN_SPEED * far;
+      if (progress >= FRANCE_FROM) {
+        // On the way to the firewall: the globe turns France towards the camera, at the pace of
+        // the scroll (from wherever it was), done before the camera dives.
+        if (leftAt === null) leftAt = spin;
+        const d = Math.atan2(Math.sin(FRANCE_SPIN - leftAt), Math.cos(FRANCE_SPIN - leftAt));
+        const k = Math.min(1, Math.max(0, (progress - FRANCE_FROM) / (FRANCE_DONE - FRANCE_FROM)));
+        spin = leftAt + d * k * k * (3 - 2 * k);
+      } else {
+        leftAt = null;
+        const far = progress >= 2 ? Math.min(1, Math.max(0, (a - EARTH_RADIUS * 1.6) / (EARTH_RADIUS * 0.3))) : 0;
+        if (far > 0) spin += dt * SPIN_SPEED * far;
+        spin = Math.atan2(Math.sin(spin), Math.cos(spin));
+        if (far < 1) spin *= Math.max(0, 1 - dt * 3 * (1 - far));
+      }
       spin = Math.atan2(Math.sin(spin), Math.cos(spin));
-      if (far < 1) spin *= Math.max(0, 1 - dt * 3 * (1 - far));
       turning.quaternion.setFromAxisAngle(POLAR_AXIS, spin).multiply(EARTH_ROTATION);
       // Right at the sea surface, the sea scene draws the water: the globe (too coarse that close) waits.
       globe.visible = clouds.visible = a > 3;

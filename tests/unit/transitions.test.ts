@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { FIBER_RADIUS, fiberToSea } from '../../src/three/fiber';
 import { createEarth, EARTH_CENTER, EARTH_RADIUS, SEABED_DEPTH } from '../../src/three/scenes/earth';
 import { createAccueil, createServer, SERVER_FOCUS } from '../../src/three/scenes/server';
-import { fiberToEarth, PHASES, pullBack } from '../../src/three/transitions';
+import { ACCEPT_ENTRY, createFirewall, LANE_RADIUS, REFUSE_ENTRY } from '../../src/three/scenes/firewall';
+import { FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld } from '../../src/three/scenes/earth';
+import { CUT, earthToFirewall, fiberToEarth, firewallToNetwork, PHASES, pullBack } from '../../src/three/transitions';
+import { createPlaceholder } from '../../src/three/scenes/placeholder';
+import { SCENE_CENTERS } from '../../src/three/layout';
 import type { CameraKey } from '../../src/three/types';
 
 const blank = (): CameraKey => ({ position: new Vector3(), target: new Vector3() });
@@ -124,5 +128,57 @@ describe('serveur → Terre (fibre, mer, recul)', () => {
       const p = at(t).position;
       if (p.distanceTo(EARTH_CENTER) < EARTH_RADIUS * 1.5) expect(altitude(p)).toBeGreaterThan(-SEABED_DEPTH);
     }
+  });
+});
+
+describe('Terre → pare-feu (zoom sur la France)', () => {
+  const from = createEarth('high').key('center', 'high');
+  const to = createFirewall('high').key('center', 'high');
+  const tr = earthToFirewall();
+  const at = (t: number) => { const o = blank(); const veil = tr(t, from, to, o); return { ...o, veil }; };
+  const france = geoToWorld(...FRANCE_LAT_LON, 0, FRANCE_SPIN);
+
+  it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
+
+  it('dives towards France until the cut', () => {
+    let last = Infinity;
+    for (let t = 0.02; t < CUT; t += 0.02) {
+      const d = at(t).position.distanceTo(france);
+      expect(d, `t=${t.toFixed(2)}`).toBeLessThanOrEqual(last + 1e-6);
+      last = d;
+    }
+    expect(last).toBeLessThan(40);
+  });
+
+  it('hides the cut behind a dark veil, and only there', () => {
+    expect(at(CUT).veil).toBeCloseTo(1, 5);
+    expect(at(0.3).veil).toBe(0);
+    expect(at(0.95).veil).toBe(0);
+  });
+
+  it('then comes to face the firewall', () => {
+    let last = Infinity;
+    for (let t = CUT + 0.01; t <= 1; t += 0.02) {
+      const d = at(t).position.distanceTo(to.position);
+      expect(d, `t=${t.toFixed(2)}`).toBeLessThanOrEqual(last + 1e-6);
+      last = d;
+    }
+  });
+});
+
+describe('pare-feu → réseau (par la voie « accepté »)', () => {
+  const from = createFirewall('high').key('center', 'high');
+  const to = createPlaceholder('infra', SCENE_CENTERS.network).key('center', 'high');
+  const tr = firewallToNetwork();
+  const path = Array.from({ length: 2001 }, (_, i) => { const o = blank(); tr(i / 2000, from, to, o); return o.position; });
+
+  it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
+
+  it('goes through the « accepté » lane', () => {
+    expect(Math.min(...path.map((p) => p.distanceTo(ACCEPT_ENTRY)))).toBeLessThan(LANE_RADIUS * 0.5);
+  });
+
+  it('never goes near the « refusé » lane', () => {
+    expect(Math.min(...path.map((p) => p.distanceTo(REFUSE_ENTRY)))).toBeGreaterThan(LANE_RADIUS * 2);
   });
 });

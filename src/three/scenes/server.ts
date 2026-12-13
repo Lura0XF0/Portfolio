@@ -73,7 +73,7 @@ function ledColor(led: Led, time: number, out: Color): Color {
   }
 }
 
-function glowTexture(): DataTexture {
+export function glowTexture(): DataTexture {
   const n = 64; const data = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const d = Math.hypot(x - n / 2 + 0.5, y - n / 2 + 0.5) / (n / 2);
