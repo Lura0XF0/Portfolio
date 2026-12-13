@@ -55,4 +55,23 @@ describe('buildRoute', () => {
     expect(custom.sample(2.7, out).veil).toBe(0.5);
     expect(out.position.y).toBe(50);
   });
+
+  it('turns the view gently, even when a transition snaps its direction', () => {
+    const snap: Transition = (t, from, to, out) => {
+      out.position.lerpVectors(from.position, to.position, t);
+      out.target.lerpVectors(from.target, to.target, t);
+      if (t > 0.4 && t < 0.6) out.target.copy(out.position).add(new Vector3(5, 0, 0)); // a sudden look to the side and back
+      return 0;
+    };
+    const r = buildRoute(keys, { 2: snap });
+    let prev: Vector3 | null = null; let worst = 0;
+    for (let p = 2.4; p <= 3; p += 0.001) {
+      const out = blank(); r.sample(p, out);
+      const d = out.target.clone().sub(out.position).normalize();
+      if (prev) worst = Math.max(worst, (prev.angleTo(d) * 180) / Math.PI);
+      prev = d;
+    }
+    expect(worst * 10).toBeLessThan(15); // degrees per 1 % of a section
+  });
 });
+

@@ -12,6 +12,7 @@ import { createDesk, TOWER_PORT, windowOpen } from '../../src/three/scenes/desk'
 import { createPlaceholder } from '../../src/three/scenes/placeholder';
 import { SCENE_CENTERS } from '../../src/three/layout';
 import type { CameraKey } from '../../src/three/types';
+import { buildRoute } from '../../src/three/route';
 
 const blank = (): CameraKey => ({ position: new Vector3(), target: new Vector3() });
 const key = (p: [number, number, number], t: [number, number, number]): CameraKey => ({ position: new Vector3(...p), target: new Vector3(...t) });
@@ -235,5 +236,25 @@ describe('poste : fenêtres et câble', () => {
     const k = desk.contactKey!('high');
     const dir = k.target.clone().sub(k.position).normalize();
     expect(dir.z).toBeLessThan(-0.999);
+  });
+});
+
+describe('le parcours complet', () => {
+  it('never turns the view fast, from the home to the contact (calm site)', () => {
+    const tier = 'high' as const;
+    const earth = createEarth(tier); const desk = createDesk(tier);
+    const scenes = [createAccueil(), createServer(tier), earth, createFirewall(tier), createNetwork(tier), desk];
+    const keys = [...scenes.map((s) => s.key('center', tier)), desk.contactKey!(tier)];
+    const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToNetwork(), 4: networkToDesk(lanToDesk) });
+    const k: CameraKey = { position: new Vector3(), target: new Vector3() };
+    const dp = 0.0005; let prev: Vector3 | null = null; let worst = 0; let at = 0;
+    for (let p = 0; p <= 6; p += dp) {
+      const { veil } = route.sample(p, k);
+      const d = k.target.clone().sub(k.position).normalize();
+      const rate = prev ? (prev.angleTo(d) * 180) / Math.PI / dp / 100 : 0; // degrees per 1 % of a section
+      if (veil < 0.9 && rate > worst) { worst = rate; at = p; }
+      prev = d;
+    }
+    expect(worst, `p=${at.toFixed(3)}`).toBeLessThan(6.5); // the steepest: leaving the cable under the sea
   });
 });

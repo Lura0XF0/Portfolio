@@ -17,8 +17,8 @@ export const SEA_CABLE_RADIUS = 0.07;
 
 /** The cable on the seabed, from the open sea (south, +z) towards the coast (north, -z). */
 export const SEA_CABLE = new CatmullRomCurve3([
-  new Vector3(1.5, -DEPTH + 0.05, 40),
-  new Vector3(0.6, -DEPTH + 0.05, 18),
+  new Vector3(0, -DEPTH + 0.05, 40),
+  new Vector3(0, -DEPTH + 0.05, 18),
   new Vector3(0, -DEPTH + 0.05, 6),
   new Vector3(-0.3, -DEPTH + 0.05, -6),
   new Vector3(-1.2, -DEPTH + 0.05, -22),
@@ -87,40 +87,53 @@ export function createUndersea(tier: QualityTier): Undersea {
   cable.position.y = -0.025;
   group.add(cable);
 
-  // Shafts of light from the surface: soft vertical veils that always face the camera, brightest
-  // just under the surface and gone before the sand, fading into the water with distance.
+  // Shafts of light from the surface: wide soft veils that always face the camera, slanted like
+  // the low sun, each made of fine streaks that drift slowly as the waves move above. Brightest
+  // just under the surface, they thin out on the way down, fade into the water with distance,
+  // and melt away when the camera comes close, so they never look like flat panels.
   const shafts = new Group();
   const shaftMats: ShaderMaterial[] = [];
-  const shaftSpots: [number, number, number][] = [
-    [-4.5, -5, 1.4], [-1.8, -8, 0.9], [1.2, -4, 1.2], [3.6, -9, 1.6], [-6.5, -12, 1.1], [5.8, -6, 0.8], [0.3, -13, 1.5], [-3, -2.5, 0.7],
-  ];
+  const shaftSpots: [number, number, number][] = tier === 'high'
+    ? [[-4.5, -5, 2.6], [-1.6, -8, 1.8], [1.4, -3.5, 2.2], [3.8, -9, 2.8], [-6.8, -12, 2.2], [6.2, -6, 1.6], [0.2, -13, 3], [-3.2, -1.5, 1.6],
+      [2.6, 2, 2], [-1, 4.5, 2.4], [5, 7, 2.6], [-5.5, 6, 2]]
+    : [[-4.5, -5, 2.6], [1.4, -3.5, 2.2], [3.8, -9, 2.8], [0.2, -13, 3], [-3.2, -1.5, 1.6], [2.6, 2, 2], [-1, 4.5, 2.4]];
   shaftSpots.forEach(([x, z, w], i) => {
     const mat = new ShaderMaterial({
       uniforms: UniformsUtils.merge([UniformsLib.fog, { uTime: { value: 0 }, uSeed: { value: i * 1.7 } }]),
       vertexShader: /* glsl */`
         #include <fog_pars_vertex>
-        varying vec2 vUv;
+        varying vec2 vUv; varying float vNear;
         void main() {
           vUv = uv;
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vec3 p = position;
+          p.x += (1.0 - uv.y) * 0.9; // slanted: the sun is low, in the west
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          vNear = -mvPosition.z;
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */`
         #include <fog_pars_fragment>
-        uniform float uTime, uSeed; varying vec2 vUv;
+        uniform float uTime, uSeed; varying vec2 vUv; varying float vNear;
         void main() {
-          float x = (vUv.x - 0.5) * 2.0;
-          float across = exp(-x * x * 3.5);
-          float down = smoothstep(0.0, 0.75, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
-          float breathe = 0.7 + 0.3 * sin(uTime * 0.35 + uSeed);
-          vec3 c = vec3(0.45, 0.75, 0.8) * across * down * breathe * 0.15;
+          float x = vUv.x - 0.5;
+          float t = uTime * 0.12 + uSeed;
+          // Fine streaks of different widths, drifting sideways at different paces.
+          float a = 0.5 + 0.5 * sin(x * 23.0 + t * 1.3 + uSeed * 3.1);
+          float b = 0.5 + 0.5 * sin(x * 41.0 - t * 0.9 + uSeed * 1.7);
+          float c = 0.5 + 0.5 * sin(x * 9.0 + t * 0.5);
+          float streaks = pow(a, 6.0) * 0.55 + pow(b, 10.0) * 0.35 + c * 0.25;
+          float edge = smoothstep(0.5, 0.18, abs(x));
+          float fall = pow(vUv.y, 1.8) * smoothstep(1.0, 0.94, vUv.y); // from the surface down, gone before the sand
+          float breathe = 0.75 + 0.25 * sin(uTime * 0.3 + uSeed);
+          float near = smoothstep(0.6, 3.5, vNear);
+          vec3 col = vec3(0.42, 0.74, 0.78) * streaks * edge * fall * breathe * near * 0.12;
           #ifdef USE_FOG
             #ifdef FOG_EXP2
-              c *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+              col *= exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
             #endif
           #endif
-          gl_FragColor = vec4(c, 1.0);
+          gl_FragColor = vec4(col, 1.0);
         }`,
       transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: true,
     });

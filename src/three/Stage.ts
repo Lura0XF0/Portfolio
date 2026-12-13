@@ -162,8 +162,10 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
       s.ambience?.(camera.position, air);
       clip ??= s.clip?.(camera.position) ?? null;
     }
-    if (fiber.inside > 0.5) { air.background.copy(tunnelBg); air.fog = 0; } // in the glass: its own glow
-    if (lan.inside > 0.5) { air.background.copy(lanBg); air.fog = 0; }
+    // In the glass, its own glow; going in or out, the air of the place blends with it (the water
+    // keeps its fog, so the seabed never shows hard-edged through a dissolving cable).
+    if (fiber.inside > 0) air.background.lerp(tunnelBg, fiber.inside);
+    if (lan.inside > 0) air.background.lerp(lanBg, lan.inside);
     background.copy(air.background); fog.color.copy(air.background); fog.density = air.fog;
     const [near, far] = clip ?? [0.02, 400];
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }

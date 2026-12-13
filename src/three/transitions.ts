@@ -2,11 +2,12 @@
 // strength (0..1) of a dark veil over the scene (to hide a cut), 0 almost always.
 import { CatmullRomCurve3, Vector3, type Curve } from 'three';
 import type { Transition } from './route';
-import { FIBER_EXIT, fiberWarp } from './fiber';
+import { FIBER_ENTRY, FIBER_EXIT, fiberWarp } from './fiber';
 import { EARTH_CENTER, EARTH_RADIUS, FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld, SEA_POINT } from './scenes/earth';
 import { ACCEPT_ENTRY, acceptLane, CUT_PROGRESS } from './scenes/firewall';
 import { SERVER_FOCUS } from './scenes/server';
 import { TOWER_AT } from './scenes/desk';
+import { LAN_ENTRY, LAN_EXIT } from './lan';
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -37,7 +38,17 @@ export const PHASES = { approach: [0, 0.2], tunnel: [0.2, 0.5], water: [0.5, 0.6
  * submarine cable on the seabed, up through the sea, then away until the whole Earth shows.
  */
 export function fiberToEarth(curve: Curve<Vector3>, radius: number): Transition {
-  const start = curve.getPointAt(0); const startLook = start.clone().addScaledVector(curve.getTangentAt(0), radius * 4);
+  const [, A0] = PHASES.approach; const [, T0] = PHASES.tunnel;
+  const strict = (t: number) => smooth(A0 - 0.12, A0, t) * (1 - smooth(T0, T0 + 0.18, t));
+  return Object.assign(fiberMove(curve, radius), { strict });
+}
+
+function fiberMove(curve: Curve<Vector3>, radius: number): Transition {
+  const start = curve.getPointAt(FIBER_ENTRY); const along = curve.getTangentAt(FIBER_ENTRY);
+  // The approach rises in front of the rack, then glides along the fibre's own axis into it.
+  const onAxis = start.clone().addScaledVector(along, -3);
+  let rise: CatmullRomCurve3 | null = null; let riseFrom = NaN;
+  const look = new Vector3(); const keyLook = new Vector3();
   const end = curve.getPointAt(FIBER_EXIT);
   // Under the water: the camera looks up inside the cable, the cable dissolves, and it rises straight up.
   const up = end.clone().sub(EARTH_CENTER).normalize();
@@ -55,15 +66,22 @@ export function fiberToEarth(curve: Curve<Vector3>, radius: number): Transition 
     const [, A] = PHASES.approach; const [, T] = PHASES.tunnel; const [, W] = PHASES.water;
     if (t <= A) {
       const s = smooth(0, A, t);
-      out.position.lerpVectors(from.position, start, s);
-      // Look at the cable while flying to it, then along it as the camera goes in.
-      out.target.lerpVectors(from.target, start, smooth(0, 0.6, s));
-      if (s > 0.6) out.target.lerp(startLook, smooth(0.6, 1, s));
+      const key = from.position.x + from.position.y * 7 + from.position.z * 13;
+      if (!rise || riseFrom !== key) {
+        riseFrom = key;
+        rise = new CatmullRomCurve3([from.position.clone(), from.position.clone().lerp(onAxis, 0.5).add(new Vector3(0, 0.6, 0.8)), onAxis, start], false, 'centripetal');
+      }
+      rise.getPointAt(s, out.position);
+      // The view turns from the server to the fibre's axis (both face north: it barely turns).
+      keyLook.copy(from.target).sub(from.position).normalize();
+      look.copy(keyLook).lerp(along, smooth(0, 0.8, s)).normalize();
+      const reach = from.target.distanceTo(from.position) * (1 - s) + radius * 4 * s;
+      out.target.copy(out.position).addScaledVector(look, reach);
     } else if (t <= T) {
-      // Only the two ends of the fibre are travelled, slowly: the stretch across the world is cut
-      // out (the tunnel looks the same everywhere, so the cut, mid-way, goes almost unnoticed).
+      // Only the two straight runs at the ends of the fibre are travelled, slowly: the stretch across
+      // the world is cut out. Both runs head the same way, so the cut, mid-way, is invisible.
       const x = fiberWarp(smooth(A, T, t)) * TRAVEL;
-      const u = x <= TRAVEL / 2 ? x / length : FIBER_EXIT - (TRAVEL - x) / length;
+      const u = x <= TRAVEL / 2 ? FIBER_ENTRY + x / length : FIBER_EXIT - (TRAVEL - x) / length;
       out.position.copy(curve.getPointAt(u));
       out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), radius * 4);
     } else if (t <= W) {
@@ -160,10 +178,24 @@ const LAN_TRAVEL = 46;
 
 /** Infrastructure → Postes: into the patch cable at the switch, along its twisted pairs, out at the workstation. */
 export function networkToDesk(curve: Curve<Vector3>): Transition {
+  const [, A0] = LAN_PHASES.approach; const [, T0] = LAN_PHASES.tunnel;
+  const strict = (t: number) => smooth(A0 - 0.16, A0, t) * (1 - smooth(T0 - 0.05, T0, t));
+  return Object.assign(lanMove(curve), { strict });
+}
+
+function lanMove(curve: Curve<Vector3>): Transition {
   const length = curve.getLength();
-  const U0 = 1.2 / length; // just past the plug
-  const start = curve.getPointAt(U0);
-  const startLook = start.clone().addScaledVector(curve.getTangentAt(U0), 2);
+  const nearest = (p: Vector3) => {
+    let best = 0; let bestD = Infinity;
+    for (let i = 0; i <= 8000; i++) { const d = curve.getPointAt(i / 8000).distanceToSquared(p); if (d < bestD) { bestD = d; best = i / 8000; } }
+    return best;
+  };
+  const U0 = nearest(LAN_ENTRY); const U1 = nearest(LAN_EXIT);
+  const start = curve.getPointAt(U0); const along = curve.getTangentAt(U0);
+  // The approach comes down from the view of the switch and glides along the cable's own axis into it.
+  const onAxis = start.clone().addScaledVector(along, -3);
+  let dive: CatmullRomCurve3 | null = null; let diveFrom = NaN;
+  const look = new Vector3(); const keyLook = new Vector3();
   const end = curve.getPointAt(1);
   const endLook = end.clone().addScaledVector(curve.getTangentAt(1), 2);
   const front = TOWER_AT.clone().add(new Vector3(0.3, 2.2, 3.2));
@@ -173,13 +205,20 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
     const [, A] = LAN_PHASES.approach; const [, T] = LAN_PHASES.tunnel;
     if (t <= A) {
       const s = smooth(0, A, t);
-      out.position.lerpVectors(from.position, start, s);
-      out.target.lerpVectors(from.target, start, smooth(0, 0.6, s));
-      if (s > 0.6) out.target.lerp(startLook, smooth(0.6, 1, s));
+      const key = from.position.x + from.position.y * 7 + from.position.z * 13;
+      if (!dive || diveFrom !== key) {
+        diveFrom = key;
+        dive = new CatmullRomCurve3([from.position.clone(), onAxis.clone().addScaledVector(along, -2.5).add(new Vector3(0, 1.2, 0)), onAxis, start], false, 'centripetal');
+      }
+      dive.getPointAt(s, out.position);
+      keyLook.copy(from.target).sub(from.position).normalize();
+      look.copy(keyLook).lerp(along, smooth(0, 0.85, s)).normalize();
+      const reach = from.target.distanceTo(from.position) * (1 - s) + 2 * s;
+      out.target.copy(out.position).addScaledVector(look, reach);
     } else if (t <= T) {
-      const travel = Math.min(LAN_TRAVEL, length * (1 - U0));
+      const travel = Math.min(LAN_TRAVEL, length * (U1 - U0));
       const x = smooth(A, T, t) * travel;
-      const u = x <= travel / 2 ? U0 + x / length : 1 - (travel - x) / length;
+      const u = x <= travel / 2 ? U0 + x / length : U1 - (travel - x) / length;
       out.position.copy(curve.getPointAt(u));
       out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), 2);
     } else {
