@@ -1,0 +1,346 @@
+// Formation: the real Earth (NASA Blue Marble by day, Black Marble at night), with clouds, an
+// atmosphere and the stars. Its top is the Pacific off Hawaii, where the submarine cable comes out:
+// the undersea scene sits there, at human scale, on the surface of the globe.
+import {
+  AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, FrontSide, Group, LineSegments, Mesh, Points, PointsMaterial,
+  Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
+} from 'three';
+import { SCENE_CENTERS } from '../layout';
+import type { Ambience, CameraKey, QualityTier, SceneModule } from '../types';
+import { createUndersea, UNDERWATER, UNDERWATER_FOG } from './undersea';
+
+export const EARTH_CENTER = SCENE_CENTERS.globe.clone();
+export const EARTH_RADIUS = 300;
+/** In the Pacific, off Oahu (Hawaii), where trans-Pacific submarine cables land: the camera comes out there. */
+export const SEA_LAT_LON: [number, number] = [21.2, -158.3];
+export const SEA_POINT = EARTH_CENTER.clone().add(new Vector3(0, EARTH_RADIUS, 0));
+/** Depth of the seabed under the sea point (world units). */
+export const SEABED_DEPTH = 3;
+/** Whether to load the NASA maps from public/textures (made by scripts/make-earth.mjs). */
+export const EARTH_TEXTURES = true;
+
+/** Sun: low in the west over the exit point (late afternoon), so the far side shows the city lights. */
+export const SUN_DIR = new Vector3(-0.906, 0.423, 0).normalize();
+
+/** The unit vector of a latitude/longitude on three.js' SphereGeometry (equirectangular texture). */
+function unitGeo(lat: number, lon: number): Vector3 {
+  const phi = ((lon + 180) / 360) * Math.PI * 2;
+  const theta = ((90 - lat) / 180) * Math.PI;
+  return new Vector3(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+}
+
+/** The globe's rotation: the sea point on top (+y), north towards -z. */
+export const EARTH_ROTATION = (() => {
+  const p = unitGeo(...SEA_LAT_LON);
+  const q1 = new Quaternion().setFromUnitVectors(p, new Vector3(0, 1, 0));
+  const north = unitGeo(SEA_LAT_LON[0] + 0.01, SEA_LAT_LON[1]).sub(p).applyQuaternion(q1).setY(0).normalize();
+  const q2 = new Quaternion().setFromUnitVectors(north, new Vector3(0, 0, -1));
+  return q2.multiply(q1);
+})();
+
+/** World position of a latitude/longitude at an altitude above the sea (world units). */
+export function geoToWorld(lat: number, lon: number, altitude: number): Vector3 {
+  return unitGeo(lat, lon).applyQuaternion(EARTH_ROTATION).multiplyScalar(EARTH_RADIUS + altitude).add(EARTH_CENTER);
+}
+
+/** Data-centre hubs (latitude, longitude), where submarine and land cables meet. */
+export const HUBS: Record<string, [number, number]> = {
+  Marseille: [43.3, 5.37], Paris: [48.86, 2.35], Londres: [51.51, -0.13], Francfort: [50.11, 8.68],
+  Amsterdam: [52.37, 4.9], Madrid: [40.42, -3.7], Milan: [45.46, 9.19], Stockholm: [59.33, 18.07],
+  'New York': [40.71, -74.01], Ashburn: [39.04, -77.49], Miami: [25.76, -80.19], 'Los Angeles': [34.05, -118.24],
+  Seattle: [47.61, -122.33], 'São Paulo': [-23.55, -46.63], Fortaleza: [-3.73, -38.52], Lagos: [6.52, 3.38],
+  'Le Cap': [-33.92, 18.42], 'Le Caire': [30.04, 31.24], Djibouti: [11.59, 43.15], Dubaï: [25.2, 55.27],
+  Mumbai: [19.08, 72.88], Singapour: [1.35, 103.82], 'Hong Kong': [22.32, 114.17], Tokyo: [35.68, 139.69],
+  Sydney: [-33.87, 151.21], Honolulu: [21.31, -157.86],
+};
+
+/** The links drawn between hubs, data travelling along them. */
+export const LINKS: [string, string][] = [
+  ['Marseille', 'Paris'], ['Marseille', 'Francfort'], ['Marseille', 'Milan'], ['Marseille', 'Madrid'],
+  ['Marseille', 'Le Caire'], ['Marseille', 'Djibouti'], ['Marseille', 'Mumbai'], ['Marseille', 'Singapour'],
+  ['Marseille', 'Lagos'], ['Paris', 'Londres'], ['Paris', 'Francfort'], ['Paris', 'New York'],
+  ['Londres', 'Amsterdam'], ['Londres', 'New York'], ['Amsterdam', 'Francfort'], ['Amsterdam', 'Stockholm'],
+  ['Madrid', 'Fortaleza'], ['Fortaleza', 'São Paulo'], ['Fortaleza', 'Lagos'], ['New York', 'Ashburn'],
+  ['Ashburn', 'Miami'], ['Miami', 'São Paulo'], ['Ashburn', 'Los Angeles'], ['Los Angeles', 'Seattle'],
+  ['Los Angeles', 'Tokyo'], ['Seattle', 'Tokyo'], ['Los Angeles', 'Sydney'], ['Tokyo', 'Hong Kong'],
+  ['Hong Kong', 'Singapour'], ['Singapour', 'Sydney'], ['Singapour', 'Mumbai'], ['Mumbai', 'Dubaï'],
+  ['Dubaï', 'Djibouti'], ['Lagos', 'Le Cap'], ['Le Cap', 'Djibouti'], ['Le Caire', 'Dubaï'],
+  ['Los Angeles', 'Honolulu'], ['Seattle', 'Honolulu'], ['Honolulu', 'Tokyo'], ['Honolulu', 'Sydney'],
+];
+
+/** Arcs between the hubs, in the globe's own coordinates, with light pulses travelling along them. */
+function network(): Group {
+  const net = new Group();
+  const pos: number[] = []; const along: number[] = []; const seed: number[] = [];
+  const a = new Vector3(); const b = new Vector3(); const p = new Vector3();
+  LINKS.forEach(([from, to], k) => {
+    a.copy(unitGeo(...HUBS[from])); b.copy(unitGeo(...HUBS[to]));
+    const angle = a.angleTo(b);
+    const n = Math.max(12, Math.round(angle * 60));
+    const lift = 0.012 + angle * 0.07; // longer links fly higher
+    let prev: Vector3 | null = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      // Spherical interpolation between the two hubs, lifted in the middle.
+      const s = Math.sin(angle);
+      p.copy(a).multiplyScalar(Math.sin((1 - t) * angle) / s).addScaledVector(b, Math.sin(t * angle) / s).normalize()
+        .multiplyScalar(EARTH_RADIUS * (1.004 + lift * Math.sin(Math.PI * t)));
+      if (prev) {
+        pos.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
+        along.push((i - 1) / n * angle, t * angle); seed.push(k, k);
+      }
+      prev = p.clone();
+    }
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('aAlong', new Float32BufferAttribute(along, 1));
+  g.setAttribute('aSeed', new Float32BufferAttribute(seed, 1));
+  const lines = new LineSegments(g, new ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uVis: { value: 0 } },
+    vertexShader: /* glsl */`
+      attribute float aAlong; attribute float aSeed; varying float vAlong; varying float vSeed;
+      void main() { vAlong = aAlong; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      uniform float uTime, uVis; varying float vAlong; varying float vSeed;
+      void main() {
+        // Packets every 0.5 rad, moving at the same speed on every link; slow and soft (no flashing).
+        float f = fract(vAlong / 0.5 - uTime * 0.12 + vSeed * 0.37);
+        float pulse = smoothstep(0.0, 0.03, f) * (1.0 - smoothstep(0.03, 0.22, f));
+        vec3 c = vec3(0.35, 0.72, 0.78) * 0.42 + vec3(0.7, 0.95, 1.0) * pulse * 0.85;
+        gl_FragColor = vec4(c * uVis, 1.0);
+      }`,
+    transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  net.add(lines);
+
+  // The hubs themselves: small warm points.
+  const hubs = new BufferGeometry();
+  hubs.setAttribute('position', new Float32BufferAttribute(
+    Object.values(HUBS).flatMap(([lat, lon]) => unitGeo(lat, lon).multiplyScalar(EARTH_RADIUS * 1.004).toArray()), 3));
+  const dots = new Points(hubs, new PointsMaterial({
+    color: new Color(1, 0.85, 0.62), size: 4, sizeAttenuation: false,
+    transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  net.add(dots);
+  net.userData.set = (time: number, vis: number) => {
+    lines.material.uniforms.uTime.value = time;
+    lines.material.uniforms.uVis.value = vis;
+    dots.material.opacity = vis;
+    net.visible = vis > 0.01;
+  };
+  return net;
+}
+
+/** Where the camera rests: far enough to see the whole Earth, above the Mediterranean. */
+const KEY_DIR = new Vector3(0.25, 1, 0.55).normalize();
+
+const globeShader = (tier: QualityTier) => ({
+  uniforms: {
+    uDay: { value: null as Texture | null }, uNight: { value: null as Texture | null }, uHasMaps: { value: 0 },
+    uSun: { value: SUN_DIR.clone() },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+    void main() {
+      vUv = uv;
+      vNormal = normalize(mat3(modelMatrix) * normal);
+      vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D uDay, uNight; uniform float uHasMaps; uniform vec3 uSun;
+    varying vec2 vUv; varying vec3 vNormal; varying vec3 vWorld;
+    void main() {
+      vec3 n = normalize(vNormal);
+      vec3 v = normalize(cameraPosition - vWorld);
+      vec3 day = uHasMaps > 0.5 ? texture2D(uDay, vUv).rgb : vec3(0.02, 0.07, 0.16);
+      vec3 night = uHasMaps > 0.5 ? texture2D(uNight, vUv).rgb : vec3(0.0);
+      float ndl = dot(n, uSun);
+      float lit = smoothstep(-0.15, 0.25, ndl);
+      // Oceans: blue dominates; they catch a soft glint of the sun.
+      float ocean = uHasMaps > 0.5 ? smoothstep(0.02, 0.09, day.b - day.r) : 1.0;
+      vec3 h = normalize(uSun + v);
+      float glint = pow(max(dot(n, h), 0.0), ${tier === 'high' ? '90.0' : '60.0'}) * ocean * 0.35 * lit;
+      vec3 color = day * (max(ndl, 0.0) * 1.15 + 0.025) + glint * vec3(1.0, 0.92, 0.8);
+      // City lights, warm, only where it is night.
+      color += night * vec3(1.0, 0.78, 0.5) * 1.2 * (1.0 - lit);
+      // A thin blue haze towards the limb, on the day side.
+      float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+      color += vec3(0.25, 0.5, 1.0) * rim * 0.45 * smoothstep(-0.2, 0.4, ndl);
+      gl_FragColor = vec4(color, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+
+const cloudShader = {
+  uniforms: { uSun: { value: SUN_DIR.clone() }, uTime: { value: 0 } },
+  vertexShader: /* glsl */`
+    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+    void main() {
+      vObj = normalize(position);
+      vNormal = normalize(mat3(modelMatrix) * normal);
+      vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uSun; uniform float uTime;
+    varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
+    float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float noise(vec3 x) {
+      vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                 mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+    }
+    float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 6; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+    void main() {
+      vec3 p = vObj * 3.2;
+      vec3 q = vec3(fbm(p + uTime * 0.004), fbm(p + 5.2), fbm(p + 9.7));
+      float d = fbm(p * 1.6 + q * 1.8);
+      // Bands of weather: fewer clouds in the subtropics.
+      float lat = abs(vObj.y);
+      float cover = 0.56 - 0.07 * smoothstep(0.25, 0.45, lat) * (1.0 - smoothstep(0.5, 0.7, lat));
+      float a = smoothstep(cover, cover + 0.22, d);
+      float lit = smoothstep(-0.1, 0.3, dot(normalize(vNormal), uSun));
+      // Close to the camera (rising through them), clouds thin out instead of filling the screen.
+      float near = smoothstep(3.0, 40.0, length(vWorld - cameraPosition));
+      gl_FragColor = vec4(vec3(0.92) * (0.04 + 0.96 * lit), a * 0.8 * near);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+
+const airShader = {
+  uniforms: { uSun: { value: SUN_DIR.clone() } },
+  vertexShader: /* glsl */`
+    varying vec3 vNormal; varying vec3 vWorld;
+    void main() {
+      vNormal = normalize(mat3(modelMatrix) * normal);
+      vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uSun;
+    varying vec3 vNormal; varying vec3 vWorld;
+    void main() {
+      vec3 n = normalize(vNormal); vec3 v = normalize(cameraPosition - vWorld);
+      float f = pow(1.0 - max(dot(n, v), 0.0), 2.6);
+      float day = 0.15 + 0.85 * smoothstep(-0.35, 0.45, dot(n, uSun));
+      gl_FragColor = vec4(vec3(0.32, 0.58, 1.0) * f * day * 0.9, 1.0);
+    }`,
+};
+
+function stars(count: number): Points {
+  let seed = 3;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const pos: number[] = []; const col: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const u = rand() * 2 - 1; const a = rand() * Math.PI * 2; const s = Math.sqrt(1 - u * u);
+    pos.push(Math.cos(a) * s * 2600, u * 2600, Math.sin(a) * s * 2600);
+    const b = 0.25 + rand() ** 3 * 0.6; const warm = rand();
+    col.push(b * (0.9 + warm * 0.1), b * 0.95, b * (1.05 - warm * 0.15));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  return new Points(g, new PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false, fog: false }));
+}
+
+const SKY = new Color(0x56778c);
+
+/** The polar axis, in world coordinates: the Earth turns around it. */
+const POLAR_AXIS = new Vector3(0, 1, 0).applyQuaternion(EARTH_ROTATION);
+/** One turn in about a minute and a half, west to east. */
+const SPIN_SPEED = (Math.PI * 2) / 90;
+
+export interface Earth extends SceneModule {
+  setTextures(day: Texture, night: Texture): void;
+  /** The current turn of the globe (radians, in (-π, π]); 0 puts the exit point (Pacific) on top. */
+  spin(): number;
+}
+
+export function createEarth(tier: QualityTier = 'high'): Earth {
+  const group = new Group();
+  group.position.copy(EARTH_CENTER);
+  const seg = tier === 'high' ? 160 : 96;
+
+  const globeMat = new ShaderMaterial({ ...globeShader(tier), fog: false });
+  // Everything fixed to the ground turns together; the air, the stars and the sea scene do not.
+  const turning = new Group();
+  turning.quaternion.copy(EARTH_ROTATION);
+  group.add(turning);
+  const globe = new Mesh(new SphereGeometry(EARTH_RADIUS, seg, seg / 2), globeMat);
+  turning.add(globe);
+
+  const clouds = new Mesh(new SphereGeometry(EARTH_RADIUS * 1.006, seg, seg / 2),
+    new ShaderMaterial({ ...cloudShader, transparent: true, depthWrite: false, fog: false }));
+  turning.add(clouds);
+  const net = network();
+  turning.add(net);
+  let spin = 0;
+
+  const air = new Mesh(new SphereGeometry(EARTH_RADIUS * 1.03, seg, seg / 2),
+    new ShaderMaterial({ ...airShader, side: FrontSide, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false }));
+  group.add(air);
+  group.add(stars(tier === 'high' ? 1800 : 700));
+
+  const sea = createUndersea(tier);
+  sea.group.position.set(0, EARTH_RADIUS, 0);
+  group.add(sea.group);
+
+  const altitude = (c: Vector3) => c.distanceTo(EARTH_CENTER) - EARTH_RADIUS;
+  const nearSea = (c: Vector3) => c.distanceTo(SEA_POINT) < 60;
+
+  return {
+    id: 'formation', group,
+    key: (_side, t): CameraKey => ({
+      position: EARTH_CENTER.clone().addScaledVector(KEY_DIR, EARTH_RADIUS * (t === 'low' ? 4.2 : 3.05)),
+      target: EARTH_CENTER.clone(),
+    }),
+    setTextures(day, night) {
+      for (const tex of [day, night]) { tex.colorSpace = SRGBColorSpace; tex.anisotropy = 4; }
+      globeMat.uniforms.uDay.value = day; globeMat.uniforms.uNight.value = night; globeMat.uniforms.uHasMaps.value = 1;
+    },
+    visibleAt: (p) => p > 1.62 && p < 2.95,
+    spin: () => spin,
+    update(time, dt, active, camera) {
+      if (!active) return;
+      clouds.material.uniforms.uTime.value = time;
+      clouds.rotation.y += dt * 0.004;
+      sea.update(time, camera);
+      // The Earth turns only while the camera rests far away. As soon as it comes back down
+      // (the sea, or France next), the globe turns back to put the exit point on top again.
+      const a = altitude(camera);
+      const far = Math.min(1, Math.max(0, (a - EARTH_RADIUS * 1.6) / (EARTH_RADIUS * 0.3)));
+      if (far > 0) spin += dt * SPIN_SPEED * far;
+      spin = Math.atan2(Math.sin(spin), Math.cos(spin));
+      if (far < 1) spin *= Math.max(0, 1 - dt * 3 * (1 - far));
+      turning.quaternion.setFromAxisAngle(POLAR_AXIS, spin).multiply(EARTH_ROTATION);
+      // Right at the sea surface, the sea scene draws the water: the globe (too coarse that close) waits.
+      globe.visible = clouds.visible = a > 3;
+      // The network shows from high up only, not under the clouds.
+      net.userData.set(time, Math.min(1, Math.max(0, (a - 60) / 140)));
+    },
+    ambience(camera, out: Ambience) {
+      const a = altitude(camera);
+      if (!nearSea(camera) && a < 40) return false;
+      if (a < 0) { out.background.copy(UNDERWATER); out.fog = UNDERWATER_FOG; return true; }
+      const k = Math.min(1, a / 80);
+      out.background.lerp(SKY, 1 - k); out.fog = 0.012 * (1 - k);
+      return true;
+    },
+    clip(camera) {
+      const d = camera.distanceTo(EARTH_CENTER);
+      if (d > EARTH_RADIUS * 6) return null;
+      return [Math.max(0.02, (d - EARTH_RADIUS) * 0.02), d + 2700];
+    },
+  };
+}
+
+/** Loads the NASA maps (WebP) for this tier. */
+export function loadEarthTextures(tier: QualityTier): Promise<[Texture, Texture]> {
+  const l = new TextureLoader();
+  const size = tier === 'high' ? '4k' : '2k';
+  return Promise.all([l.loadAsync(`/textures/earth-day-${size}.webp`), l.loadAsync(`/textures/earth-night-${size}.webp`)]);
+}

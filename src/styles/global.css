@@ -219,6 +219,9 @@ main { position: relative; z-index: 1; }
 html.is-staged { scroll-padding-top: 0; }
 html.is-staged .section { height: 240lvh; }
 html.is-staged .section:last-of-type { height: 100lvh; }
+/* Longer journeys: the rest keeps its length (see progress.ts), only the camera's trip gets longer. */
+html.is-staged .section--akelion { height: 640lvh; }
+html.is-staged .section--formation { height: 420lvh; }
 html.is-staged .section__sticky { position: sticky; top: 0; height: 100svh; min-height: 0; }
 html.is-staged .section__text { will-change: opacity, transform; }
 

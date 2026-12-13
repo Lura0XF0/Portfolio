@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FADE, REST_END, progressFromScroll, restScrollY, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
+import { FADE, REST_END, progressFromScroll, restScrollY, scrollYForProgress, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
 
 const tops = [0, 2400, 4800, 7200, 9600, 12000, 14400];
 
@@ -12,6 +12,28 @@ describe('progressFromScroll', () => {
   it('is clamped', () => {
     expect(progressFromScroll(99999, tops)).toBe(6);
     expect(progressFromScroll(-50, tops)).toBe(0);
+  });
+});
+
+describe('a longer section (a longer journey to the next one)', () => {
+  // Section 1 spans 6000 px instead of 2400: its rest keeps the usual 960 px, the transition gets the rest.
+  const long = [0, 2400, 8400, 10800];
+  const rest = 2400 * REST_END;
+  it('keeps the usual rest length', () => {
+    expect(progressFromScroll(2400 + rest / 2, long, rest)).toBeCloseTo(1 + REST_END / 2);
+    expect(progressFromScroll(2400 + rest, long, rest)).toBeCloseTo(1 + REST_END);
+  });
+  it('spreads the transition over the extra scroll', () => {
+    expect(progressFromScroll(2400 + rest + (6000 - rest) / 2, long, rest)).toBeCloseTo(1 + REST_END + (1 - REST_END) / 2);
+    expect(progressFromScroll(8400, long, rest)).toBe(2);
+  });
+  it('is unchanged for sections of the usual length', () => {
+    expect(progressFromScroll(1200, long, rest)).toBeCloseTo(0.5);
+  });
+  it('round-trips through scrollYForProgress', () => {
+    for (const y of [300, 2400, 2900, 5000, 8000, 9000]) {
+      expect(scrollYForProgress(progressFromScroll(y, long, rest), long, rest)).toBeCloseTo(y);
+    }
   });
 });
 

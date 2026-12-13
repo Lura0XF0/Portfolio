@@ -10,11 +10,21 @@ const SETTLE = 0.01;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const smoothstep = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
-/** Scroll position → progress in [0, 6]; `tops` are the sections' document offsets. */
-export function progressFromScroll(scrollY: number, tops: number[]): number {
+/**
+ * Fraction of a section [0, 1] reached `d` pixels into a span of `span` pixels. With `rest` (px),
+ * the rest part keeps that length whatever the span, and a longer span only lengthens the transition.
+ */
+function fraction(d: number, span: number, rest?: number): number {
+  if (rest === undefined || rest >= span) return d / span;
+  if (d <= rest) return (d / rest) * REST_END;
+  return REST_END + ((d - rest) / (span - rest)) * (1 - REST_END);
+}
+
+/** Scroll position → progress in [0, 6]; `tops` are the sections' document offsets; `rest` see `fraction`. */
+export function progressFromScroll(scrollY: number, tops: number[], rest?: number): number {
   if (scrollY <= tops[0]) return 0;
   for (let i = 0; i < tops.length - 1; i++) {
-    if (scrollY < tops[i + 1]) return i + (scrollY - tops[i]) / (tops[i + 1] - tops[i]);
+    if (scrollY < tops[i + 1]) return i + fraction(scrollY - tops[i], tops[i + 1] - tops[i], rest);
   }
   return tops.length - 1;
 }
@@ -40,8 +50,12 @@ export function transitionPhase(p: number): { from: number; t: number } {
 }
 
 /** Inverse of progressFromScroll: the scroll position for progress `p`. */
-export function scrollYForProgress(p: number, tops: number[]): number {
+export function scrollYForProgress(p: number, tops: number[], rest?: number): number {
   const q = clamp(p, 0, tops.length - 1);
   const i = Math.min(Math.floor(q), tops.length - 2);
-  return tops[i] + (q - i) * (tops[i + 1] - tops[i]);
+  const f = q - i;
+  const span = tops[i + 1] - tops[i];
+  if (rest === undefined || rest >= span) return tops[i] + f * span;
+  if (f <= REST_END) return tops[i] + (f / REST_END) * rest;
+  return tops[i] + rest + ((f - REST_END) / (1 - REST_END)) * (span - rest);
 }

@@ -2,6 +2,8 @@
 // strength (0..1) of the light flash over the screen.
 import { Vector3, type Curve } from 'three';
 import type { Transition } from './route';
+import { FIBER_EXIT, fiberWarp } from './fiber';
+import { EARTH_CENTER, EARTH_RADIUS, SEA_POINT } from './scenes/earth';
 import { SERVER_FOCUS } from './scenes/server';
 
 const smooth = (a: number, b: number, x: number) => {
@@ -22,29 +24,64 @@ export function pullBack(focus: Vector3 = SERVER_FOCUS): Transition {
   };
 }
 
-/** Into the cable at its start, along it, and out at its end. */
-export function intoFiber(curve: Curve<Vector3>, radius: number): Transition {
-  const IN = 0.28; const OUT = 0.82;
+/** Distance travelled inside the fibre (world units): half from the server, half to the sea. */
+const TRAVEL = 70;
+
+/** When each part of the trip to the Earth plays, as fractions of the transition. */
+export const PHASES = { approach: [0, 0.2], tunnel: [0.2, 0.5], water: [0.5, 0.68], rise: [0.68, 1] } as const;
+
+/**
+ * Akelion → Formation: into the patch cable, along the fibre across the world, out of the
+ * submarine cable on the seabed, up through the sea, then away until the whole Earth shows.
+ */
+export function fiberToEarth(curve: Curve<Vector3>, radius: number): Transition {
   const start = curve.getPointAt(0); const startLook = start.clone().addScaledVector(curve.getTangentAt(0), radius * 4);
-  const end = curve.getPointAt(1); const endLook = end.clone().addScaledVector(curve.getTangentAt(1), radius * 4);
-  const look = new Vector3();
+  const end = curve.getPointAt(FIBER_EXIT);
+  // Under the water: the camera looks up inside the cable, the cable dissolves, and it rises straight up.
+  const up = end.clone().sub(EARTH_CENTER).normalize();
+  const ahead = SEA_POINT.clone().add(new Vector3(0, 0, -14));
+  const surfaceFrom = end.clone().addScaledVector(up, -(end.distanceTo(EARTH_CENTER) - EARTH_RADIUS) - 0.25);
+  const lookUp = new Vector3();
+  const length = curve.getLength();
+  // Ahead, along the cable on the seabed, kept level.
+  const forward = curve.getTangentAt(FIBER_EXIT).clone();
+  forward.addScaledVector(up, -forward.dot(up)).normalize();
+  const dir0 = surfaceFrom.clone().sub(EARTH_CENTER).normalize();
+  const a0 = surfaceFrom.distanceTo(EARTH_CENTER) - EARTH_RADIUS;
+  const dir = new Vector3(); const dir1 = new Vector3(); const tmp = new Vector3();
   return (t, from, to, out) => {
-    if (t <= IN) {
-      const s = smooth(0, IN, t);
+    const [, A] = PHASES.approach; const [, T] = PHASES.tunnel; const [, W] = PHASES.water;
+    if (t <= A) {
+      const s = smooth(0, A, t);
       out.position.lerpVectors(from.position, start, s);
       // Look at the cable while flying to it, then along it as the camera goes in.
       out.target.lerpVectors(from.target, start, smooth(0, 0.6, s));
       if (s > 0.6) out.target.lerp(startLook, smooth(0.6, 1, s));
-    } else if (t < OUT) {
-      const u = smooth(IN, OUT, t);
+    } else if (t <= T) {
+      // Only the two ends of the fibre are travelled, slowly: the stretch across the world is cut
+      // out (the tunnel looks the same everywhere, so the cut, mid-way, goes almost unnoticed).
+      const x = fiberWarp(smooth(A, T, t)) * TRAVEL;
+      const u = x <= TRAVEL / 2 ? x / length : FIBER_EXIT - (TRAVEL - x) / length;
       out.position.copy(curve.getPointAt(u));
-      look.copy(curve.getTangentAt(u));
-      out.target.copy(out.position).addScaledVector(look, radius * 4);
+      out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), radius * 4);
+    } else if (t <= W) {
+      const s = smooth(T, W, t);
+      // The camera rises straight up out of the cable and through the water, still looking ahead.
+      out.position.lerpVectors(end, surfaceFrom, s * s * (3 - 2 * s));
+      lookUp.copy(out.position).addScaledVector(forward, radius * 4);
+      out.target.lerpVectors(lookUp, ahead, smooth(0.55, 1, s));
     } else {
-      const s = smooth(OUT, 1, t);
-      out.position.lerpVectors(end, to.position, s);
-      out.target.lerpVectors(endLook, to.target, s);
+      const s = (t - W) / (1 - W);
+      // Altitude grows exponentially (a steady feeling of acceleration), from under the surface to the key.
+      dir1.copy(to.position).sub(EARTH_CENTER);
+      const a1 = dir1.length() - EARTH_RADIUS; dir1.normalize();
+      const k = Math.log((a1 + 1) / 0.5);
+      const f = (Math.exp(k * s) - 1) / (Math.exp(k) - 1);
+      const alt = a0 + (a1 - a0) * f;
+      dir.copy(dir0).lerp(dir1, smooth(0.05, 1, s)).normalize();
+      out.position.copy(EARTH_CENTER).addScaledVector(dir, EARTH_RADIUS + alt);
+      out.target.lerpVectors(ahead, to.target, smooth(0.12, 1, s));
     }
-    return 0; // no flash: it hurt the eyes
+    return 0;
   };
 }

@@ -11,23 +11,24 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SECTIONS } from '../content/site';
 import { loadModel } from './assets';
-import { createFiber, FIBER_RADIUS, fiberToInternet } from './fiber';
+import { createFiber, FIBER_RADIUS, fiberToSea, TUNNEL_FAR } from './fiber';
 import { SCENE_CENTERS } from './layout';
 import { QUALITY } from './quality';
 import { buildRoute } from './route';
 import { createPlaceholder } from './scenes/placeholder';
 import { createAccueil, createServer } from './scenes/server';
-import { intoFiber, pullBack } from './transitions';
-import type { CameraKey, QualityTier, SceneModule } from './types';
+import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
+import { fiberToEarth, pullBack } from './transitions';
+import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
 
 export interface Stage { setProgress(p: number): void; dispose(): void }
 export interface StageOptions { tier: QualityTier; reducedMotion: boolean; onLost?: () => void }
 
-function createScenes(tier: QualityTier): SceneModule[] {
+function createScenes(tier: QualityTier, earth: SceneModule): SceneModule[] {
   return [
     createAccueil(),
     createServer(tier),
-    createPlaceholder('formation', SCENE_CENTERS.globe),
+    earth,
     createPlaceholder('securite', SCENE_CENTERS.firewall),
     createPlaceholder('infra', SCENE_CENTERS.network),
     createPlaceholder('postes', SCENE_CENTERS.desk),
@@ -49,8 +50,13 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   // The page background (a CSS token) is also the background and fog of the 3D.
   const BG = new Color(getComputedStyle(document.documentElement).getPropertyValue('--c-bg').trim() || '#111413');
   const scene = new Scene();
-  scene.background = BG;
-  scene.fog = new FogExp2(BG, 0.035);
+  const background = BG.clone();
+  const fog = new FogExp2(BG, 0.035);
+  scene.background = background;
+  scene.fog = fog;
+  const air: Ambience = { background: new Color(), fog: 0 };
+  // The tunnel shader writes its colours as they are (no conversion): match them on screen.
+  const tunnelBg = new Color().setRGB(TUNNEL_FAR.r, TUNNEL_FAR.g, TUNNEL_FAR.b, SRGBColorSpace);
   scene.add(new HemisphereLight(0x9fdfff, BG, 0.35));
   // Soft studio reflections for the metal, generated here (nothing downloaded).
   const pmrem = new PMREMGenerator(renderer);
@@ -59,16 +65,19 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   pmrem.dispose();
 
   const camera = new PerspectiveCamera(tier === 'low' ? 52 : 42, innerWidth / innerHeight, 0.02, 400);
-  const scenes = createScenes(tier);
+  const earth = createEarth(tier);
+  const scenes = createScenes(tier, earth);
   for (const s of scenes) scene.add(s.group);
   const fiber = createFiber();
   scene.add(fiber.group);
   // The home is the server: wait for it before showing the decor.
   scenes[1].attachModel?.(await loadModel('server'));
+  // The Earth's maps come later, in the background; until then the globe is plain ocean blue.
+  if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night]) => earth.setTextures(day, night)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));
-  const route = buildRoute(keys, { 0: pullBack(), 1: intoFiber(fiberToInternet, FIBER_RADIUS) });
+  const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS) });
 
   let composer: EffectComposer | null = null;
   if (q.bloom) {
@@ -103,8 +112,23 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     look.copy(key.target);
     camera.lookAt(look);
     fiber.update(time, camera.position);
-    for (const s of scenes) s.group.visible = fiber.inside < 0.99; // inside the glass, nothing else shows
-    scenes.forEach((s, i) => s.update(time, dt, Math.abs(progress - i) < 1.3 || (i === scenes.length - 1 && progress > 5), camera.position));
+    // Inside the glass, nothing else shows; otherwise each scene shows around its own section.
+    scenes.forEach((s, i) => {
+      s.group.visible = fiber.inside < 0.99 && (s.visibleAt ? s.visibleAt(progress) : Math.abs(progress - i) < 1);
+    });
+    scenes.forEach((s, i) => s.update(time, dt, s.group.visible && (Math.abs(progress - i) < 1.3 || (i === scenes.length - 1 && progress > 5)), camera.position));
+    // The air around the camera (under the sea, in the sky) and clipping planes fitted to its scale.
+    air.background.copy(BG); air.fog = 0.035;
+    let clip: [number, number] | null = null;
+    for (const s of scenes) {
+      if (!s.group.visible) continue;
+      s.ambience?.(camera.position, air);
+      clip ??= s.clip?.(camera.position) ?? null;
+    }
+    if (fiber.inside > 0.5) { air.background.copy(tunnelBg); air.fog = 0; } // in the glass: its own glow
+    background.copy(air.background); fog.color.copy(air.background); fog.density = air.fog;
+    const [near, far] = clip ?? [0.02, 400];
+    if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
     // Accueil: the LEDs start out of focus and sharpen as the camera backs away.
     const blur = blurMax * (1 - Math.min(1, Math.max(0, (progress - 0.4) / 0.6)));
     if (Math.abs(blur - lastBlur) > 0.05) { canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : ''; lastBlur = blur; }

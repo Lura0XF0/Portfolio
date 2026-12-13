@@ -4,7 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
-import { progressFromScroll, scrollYForProgress, textOpacity } from './progress';
+import { progressFromScroll, REST_END, scrollYForProgress, textOpacity } from './progress';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,6 +25,7 @@ export function initScroll(doc: Document = document): void {
   const texts = sections.map((s) => s.querySelector<HTMLElement>('.section__text')!);
   const ids = sections.map((s) => s.id);
   let tops: number[] = [];
+  let rest = 0; // px of a section's rest part: the same for all, even the longer journeys
   let keep: number | null = null; // progress to restore while ScrollTrigger re-measures the layout
 
   history.scrollRestoration = 'manual';
@@ -35,12 +36,15 @@ export function initScroll(doc: Document = document): void {
   gsap.ticker.add((time) => lenis.raf(time * 1000));
   gsap.ticker.lagSmoothing(0);
 
-  const measure = () => { tops = sections.map((s) => s.getBoundingClientRect().top + scrollY); };
+  const measure = () => {
+    tops = sections.map((s) => s.getBoundingClientRect().top + scrollY);
+    rest = REST_END * Math.min(...tops.slice(1).map((t, i) => t - tops[i]));
+  };
   const jump = (y: number) => lenis.scrollTo(y, { immediate: true, force: true });
 
   const render = () => {
     if (keep !== null) return; // layout is being re-measured
-    current = progressFromScroll(scrollY, tops);
+    current = progressFromScroll(scrollY, tops, rest);
     texts.forEach((t, i) => {
       const o = textOpacity(i, current);
       t.style.opacity = String(o);
@@ -72,7 +76,7 @@ export function initScroll(doc: Document = document): void {
   ScrollTrigger.addEventListener('refresh', () => {
     measure();
     lenis.resize(); // Lenis re-measures lazily; without this the jump is clamped to the old page height
-    jump(scrollYForProgress(keep ?? current, tops));
+    jump(scrollYForProgress(keep ?? current, tops, rest));
     keep = null;
     render();
   });

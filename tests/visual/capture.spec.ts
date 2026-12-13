@@ -1,16 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SECTION_IDS } from '../../src/content/site';
-import { REST_END } from '../../src/scripts/scroll/progress';
+import { REST_END, scrollYForProgress } from '../../src/scripts/scroll/progress';
 
 const MID = REST_END + (1 - REST_END) / 2;
 
 async function goToProgress(page: Page, p: number) {
-  await page.evaluate((target) => {
-    const tops = [...document.querySelectorAll<HTMLElement>('main > .section')].map((s) => s.getBoundingClientRect().top + scrollY);
-    const i = Math.min(Math.floor(target), tops.length - 2);
-    const y = target >= tops.length - 1 ? tops[tops.length - 1] : tops[i] + (target - i) * (tops[i + 1] - tops[i]);
-    window.scrollTo(0, y);
-  }, p);
+  const tops = await page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('main > .section')].map((s) => s.getBoundingClientRect().top + scrollY));
+  const rest = REST_END * Math.min(...tops.slice(1).map((t, i) => t - tops[i]));
+  await page.evaluate((y) => window.scrollTo(0, y), scrollYForProgress(p, tops, rest));
   await expect.poll(async () => Math.abs(await page.evaluate(() => Number(document.documentElement.dataset.progress)) - p), { timeout: 15000 })
     .toBeLessThan(0.011);
   await page.waitForTimeout(700); // let the smoothing settle and the bloom stabilise
@@ -31,7 +29,7 @@ test('captures', async ({ page }, info) => {
 });
 
 // The decor alone (text hidden), at the moments worth reviewing.
-const DECOR = [0, 0.7, 1, 1.45, 1.52, 1.56, 1.6, 1.75];
+const DECOR = [1.6, 1.63, 1.65, 1.66, 1.67, 1.69];
 
 test('decor', async ({ page }, info) => {
   const dir = `captures/${info.project.name}/decor`;

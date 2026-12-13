@@ -102,6 +102,7 @@ export function createServer(tier: QualityTier = 'high'): SceneModule {
 
   const module: SceneModule = {
     id: 'akelion', group,
+    visibleAt: (p) => p < 1.7, // the home looks at this server too
     key: (_side, t) => (t === 'low' ? key([0, 0.25, 6.4], [0, 0.05, 0]) : key([0, 0.3, 5.1], [0, 0.04, 0])),
 
     attachModel(gltf: GLTF) {

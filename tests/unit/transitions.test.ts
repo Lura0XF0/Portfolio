@@ -1,8 +1,9 @@
-import { CatmullRomCurve3, Vector3, type Curve } from 'three';
+import { Vector3, type Curve } from 'three';
 import { describe, expect, it } from 'vitest';
-import { FIBER_RADIUS, fiberToInternet } from '../../src/three/fiber';
+import { FIBER_RADIUS, fiberToSea } from '../../src/three/fiber';
+import { createEarth, EARTH_CENTER, EARTH_RADIUS, SEABED_DEPTH } from '../../src/three/scenes/earth';
 import { createAccueil, createServer, SERVER_FOCUS } from '../../src/three/scenes/server';
-import { intoFiber, pullBack } from '../../src/three/transitions';
+import { fiberToEarth, PHASES, pullBack } from '../../src/three/transitions';
 import type { CameraKey } from '../../src/three/types';
 
 const blank = (): CameraKey => ({ position: new Vector3(), target: new Vector3() });
@@ -41,29 +42,87 @@ describe('accueil → serveur (pullBack)', () => {
   });
 });
 
-describe('serveur → Internet (intoFiber)', () => {
+describe('serveur → Terre (fibre, mer, recul)', () => {
   const from = createServer().key('center', 'high');
-  const to = key([42, 9, -50], [40, 8, -60]);
-  const tr = intoFiber(fiberToInternet, FIBER_RADIUS);
+  const to = createEarth('high').key('center', 'high');
+  const tr = fiberToEarth(fiberToSea, FIBER_RADIUS);
+  const at = (t: number) => { const o = blank(); tr(t, from, to, o); return o; };
+  const altitude = (p: Vector3) => p.distanceTo(EARTH_CENTER) - EARTH_RADIUS;
 
   it('starts and ends on the keys', () => endsOnKeys(tr, from, to));
 
-  it('is inside the fibre for the middle of the transition', () => {
-    for (let t = 0.3; t <= 0.8; t += 0.01) {
-      const out = blank(); tr(t, from, to, out);
-      expect(distToCurve(fiberToInternet, out.position), `t=${t.toFixed(2)}`).toBeLessThan(FIBER_RADIUS * 0.6);
+  it('is inside the fibre while it crosses the world', () => {
+    for (let t = PHASES.tunnel[0] + 0.01; t <= PHASES.tunnel[1] - 0.01; t += 0.01) {
+      expect(distToCurve(fiberToSea, at(t).position), `t=${t.toFixed(2)}`).toBeLessThan(FIBER_RADIUS * 0.6);
     }
   });
 
-  it('looks along the fibre while inside', () => {
-    const out = blank(); tr(0.55, from, to, out);
-    const look = out.target.clone().sub(out.position).normalize();
-    const u = (fiberToInternet as CatmullRomCurve3).getUtoTmapping(0, 0); void u;
-    let best = 0; let bestU = 0;
-    for (let i = 0; i <= 2000; i++) {
-      const d = fiberToInternet.getPointAt(i / 2000).distanceTo(out.position);
-      if (i === 0 || d < best) { best = d; bestU = i / 2000; }
+  it('travels slowly in the cable: well under 100 units in all, never jumping except once, mid-way', () => {
+    let travelled = 0; let jumps = 0;
+    let prev = at(PHASES.tunnel[0]).position;
+    for (let i = 1; i <= 2000; i++) {
+      const t = PHASES.tunnel[0] + (PHASES.tunnel[1] - PHASES.tunnel[0]) * i / 2000;
+      const p = at(t).position;
+      const step = p.distanceTo(prev);
+      if (step > 2) jumps++; else travelled += step;
+      prev = p;
     }
-    expect(look.dot(fiberToInternet.getTangentAt(bestU))).toBeGreaterThan(0.9);
+    expect(travelled).toBeLessThan(100);
+    expect(jumps).toBeLessThanOrEqual(1);
+  });
+
+  it('looks along the fibre while inside', () => {
+    const t = (PHASES.tunnel[0] + PHASES.tunnel[1]) / 2;
+    const out = at(t);
+    let best = Infinity; let bestU = 0;
+    for (let i = 0; i <= 4000; i++) {
+      const d = fiberToSea.getPointAt(i / 4000).distanceTo(out.position);
+      if (d < best) { best = d; bestU = i / 4000; }
+    }
+    expect(out.target.clone().sub(out.position).normalize().dot(fiberToSea.getTangentAt(bestU))).toBeGreaterThan(0.9);
+  });
+
+  it('keeps looking ahead, not up, while it leaves the cable and rises', () => {
+    for (let t = PHASES.tunnel[1] - 0.02; t <= PHASES.water[1]; t += 0.01) {
+      const o = at(t);
+      const look = o.target.clone().sub(o.position).normalize();
+      const up = o.position.clone().sub(EARTH_CENTER).normalize();
+      expect(Math.abs(look.dot(up)), `t=${t.toFixed(2)}`).toBeLessThan(0.35);
+    }
+  });
+
+  it('then rises straight up through the water', () => {
+    const start = at(PHASES.water[0]).position;
+    const up = start.clone().sub(EARTH_CENTER).normalize();
+    for (let t = PHASES.water[0]; t <= PHASES.water[1]; t += 0.01) {
+      const d = at(t).position.clone().sub(start);
+      const sideways = d.clone().addScaledVector(up, -d.dot(up)).length();
+      expect(sideways, `t=${t.toFixed(2)}`).toBeLessThan(0.05);
+    }
+  });
+
+  it('comes out under the sea, between the seabed and the surface', () => {
+    for (let t = PHASES.water[0] + 0.01; t <= PHASES.water[1] - 0.03; t += 0.01) {
+      const a = altitude(at(t).position);
+      expect(a, `t=${t.toFixed(2)}`).toBeLessThan(0);
+      expect(a, `t=${t.toFixed(2)}`).toBeGreaterThan(-SEABED_DEPTH);
+    }
+  });
+
+  it('then only rises, out of the water and away from the Earth', () => {
+    let last = -Infinity;
+    for (let t = PHASES.water[1]; t <= 1; t += 0.01) {
+      const a = altitude(at(t).position);
+      expect(a, `t=${t.toFixed(2)}`).toBeGreaterThanOrEqual(last - 1e-6);
+      last = a;
+    }
+    expect(altitude(at(PHASES.water[1] + 0.05).position)).toBeGreaterThan(0);
+  });
+
+  it('never goes below the seabed', () => {
+    for (let t = 0; t <= 1; t += 0.005) {
+      const p = at(t).position;
+      if (p.distanceTo(EARTH_CENTER) < EARTH_RADIUS * 1.5) expect(altitude(p)).toBeGreaterThan(-SEABED_DEPTH);
+    }
   });
 });
