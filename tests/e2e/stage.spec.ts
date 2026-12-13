@@ -83,3 +83,32 @@ test.describe('animations réduites', () => {
     await expect(page.locator('#formation .section__text')).toBeVisible();
   });
 });
+
+test('Contact : la fenêtre HTML est posée sur l’écran 3D, cliquable, et plus aucune fenêtre 3D ouverte', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'sur mobile, la fenêtre Contact reste en bas de l’écran');
+  await page.goto('/');
+  await expect.poll(() => stage(page), { timeout: 15000 }).toBe('ready');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.screen ?? ''), { timeout: 8000 }).toBe('on');
+  await page.waitForTimeout(800);
+  const { box, screen, vw, vh, open } = await page.evaluate(() => {
+    const r = document.querySelector('#contact .section__text')!.getBoundingClientRect();
+    const css = getComputedStyle(document.documentElement);
+    const v = (n: string) => parseFloat(css.getPropertyValue(n));
+    return {
+      box: [r.left, r.top, r.width, r.height],
+      screen: [v('--screen-l'), v('--screen-t'), v('--screen-w'), v('--screen-h')],
+      vw: innerWidth, vh: innerHeight, open: document.documentElement.dataset.deskWindows,
+    };
+  });
+  const scale = [vw, vh, vw, vh];
+  box.forEach((x, i) => expect(Math.abs(x - screen[i]) / scale[i], `côté ${i}`).toBeLessThan(0.02));
+  expect(open).toBe('0');
+  const linkedin = page.locator('#contact a', { hasText: 'LinkedIn' });
+  await expect(linkedin).toBeVisible();
+  const hit = await linkedin.evaluate((a) => {
+    const r = a.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('a') === a;
+  });
+  expect(hit).toBe(true);
+});

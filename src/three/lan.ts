@@ -7,6 +7,7 @@ import {
 import { SCENE_CENTERS } from './layout';
 import type { QualityTier } from './types';
 import { DESK_PORT, FLOOR, NETWORK_CENTER, portPosition } from './scenes/network';
+import { TOWER_PORT } from './scenes/desk';
 
 /** Radius of the inside of the cable, as the camera sees it (world units). */
 export const LAN_RADIUS = 0.5;
@@ -23,9 +24,13 @@ export const lanToDesk = new CatmullRomCurve3([
   n(1.9, FLOOR + 0.25, 2.4),
   n(5, FLOOR + 0.2, 1.5),
   n(16, FLOOR + 0.5, -14),
-  DESK.clone().add(new Vector3(-8, -2, 22)),
-  DESK.clone().add(new Vector3(-2, -1.2, 12)),
-  DESK.clone().add(new Vector3(1.5, -0.6, 6)),
+  DESK.clone().add(new Vector3(-14, 0.15, 22)),
+  DESK.clone().add(new Vector3(-7, 0.15, 6)),
+  DESK.clone().add(new Vector3(-1, 0.15, -3.2)),
+  TOWER_PORT.clone().setY(DESK.y + 0.15).add(new Vector3(0, 0, -1.6)),
+  TOWER_PORT.clone().add(new Vector3(0, -0.6, -0.7)),
+  TOWER_PORT.clone().add(new Vector3(0, 0, -0.25)),
+  TOWER_PORT,
 ], false, 'centripetal');
 
 /** The camera's background inside the cable: the jacket's grey, far away. */

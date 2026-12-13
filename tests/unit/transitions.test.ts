@@ -8,6 +8,7 @@ import { FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld } from '../../src/three/scenes/
 import { CUT, earthToFirewall, fiberToEarth, firewallToNetwork, LAN_PHASES, networkToDesk, PHASES, pullBack } from '../../src/three/transitions';
 import { createNetwork, VLANS } from '../../src/three/scenes/network';
 import { LAN_RADIUS, lanToDesk } from '../../src/three/lan';
+import { createDesk, TOWER_PORT, windowOpen } from '../../src/three/scenes/desk';
 import { createPlaceholder } from '../../src/three/scenes/placeholder';
 import { SCENE_CENTERS } from '../../src/three/layout';
 import type { CameraKey } from '../../src/three/types';
@@ -187,7 +188,7 @@ describe('pare-feu → réseau (par la voie « accepté »)', () => {
 
 describe('réseau → poste (dans le câble réseau)', () => {
   const from = createNetwork('high').key('center', 'high');
-  const to = createPlaceholder('postes', SCENE_CENTERS.desk).key('center', 'high');
+  const to = createDesk('high').key('center', 'high');
   const tr = networkToDesk(lanToDesk);
   const at = (t: number) => { const o = blank(); tr(t, from, to, o); return o; };
 
@@ -213,5 +214,26 @@ describe('réseau : VLAN', () => {
   it('has three VLANs of two machines each', () => {
     expect(VLANS.length).toBe(3);
     for (const v of VLANS) expect(v.machines).toBe(2);
+  });
+});
+
+describe('poste : fenêtres et câble', () => {
+  it('the cable ends in the tower’s network port', () => {
+    expect(lanToDesk.getPointAt(1).distanceTo(TOWER_PORT)).toBeLessThan(1e-6);
+  });
+
+  it('all windows are open on Postes, all closed on Contact, closing one after the other', () => {
+    for (const i of [0, 1, 2]) { expect(windowOpen(i, 5)).toBe(1); expect(windowOpen(i, 6)).toBe(0); }
+    const p = 5.2;
+    expect(windowOpen(0, p)).toBeLessThan(windowOpen(1, p));
+    expect(windowOpen(1, p)).toBeLessThanOrEqual(windowOpen(2, p));
+    for (const i of [0, 1, 2]) expect(windowOpen(i, 5.5)).toBe(0);
+  });
+
+  it('on Contact, the camera faces the screen', () => {
+    const desk = createDesk('high');
+    const k = desk.contactKey!('high');
+    const dir = k.target.clone().sub(k.position).normalize();
+    expect(dir.z).toBeLessThan(-0.999);
   });
 });

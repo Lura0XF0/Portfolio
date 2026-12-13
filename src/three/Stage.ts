@@ -12,29 +12,28 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { SECTIONS } from '../content/site';
 import { loadModel } from './assets';
 import { createFiber, FIBER_RADIUS, fiberToSea, TUNNEL_FAR } from './fiber';
-import { SCENE_CENTERS } from './layout';
 import { QUALITY } from './quality';
 import { buildRoute } from './route';
-import { createPlaceholder } from './scenes/placeholder';
 import { createAccueil, createServer } from './scenes/server';
 import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
 import { earthToFirewall, fiberToEarth, firewallToNetwork, networkToDesk, pullBack } from './transitions';
 import { createFirewall } from './scenes/firewall';
 import { createNetwork } from './scenes/network';
+import { createDesk, SCREEN_CENTER, SCREEN_H, SCREEN_W } from './scenes/desk';
 import { createLan, LAN_FAR, lanToDesk } from './lan';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
 
 export interface Stage { setProgress(p: number): void; dispose(): void }
 export interface StageOptions { tier: QualityTier; reducedMotion: boolean; onLost?: () => void }
 
-function createScenes(tier: QualityTier, earth: SceneModule): SceneModule[] {
+function createScenes(tier: QualityTier, earth: SceneModule, desk: SceneModule): SceneModule[] {
   return [
     createAccueil(),
     createServer(tier),
     earth,
     createFirewall(tier),
     createNetwork(tier),
-    createPlaceholder('postes', SCENE_CENTERS.desk),
+    desk,
   ];
 }
 
@@ -70,14 +69,19 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
 
   const camera = new PerspectiveCamera(tier === 'low' ? 52 : 42, innerWidth / innerHeight, 0.02, 400);
   const earth = createEarth(tier);
-  const scenes = createScenes(tier, earth);
+  const desk = createDesk(tier);
+  const scenes = createScenes(tier, earth, desk);
   for (const s of scenes) scene.add(s.group);
   const fiber = createFiber();
   scene.add(fiber.group);
   // The home is the server: wait for it before showing the decor.
   const lan = createLan(tier);
   scene.add(lan.group);
-  const [serverModel, firewallModel, networkModel] = await Promise.all([loadModel('server'), loadModel('firewall'), loadModel('network')]);
+  const [serverModel, firewallModel, networkModel, deskModel] = await Promise.all([
+    loadModel('server'), loadModel('firewall'), loadModel('network'), loadModel('desk')]);
+  const tower = networkModel.scene.getObjectByName('tower');
+  if (tower) desk.setTower(tower.clone(true));
+  desk.attachModel?.(deskModel);
   scenes[1].attachModel?.(serverModel);
   scenes[3].attachModel?.(firewallModel);
   scenes[4].attachModel?.(networkModel);
@@ -108,6 +112,28 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   let lastBlur = -1;
   let parallax = 0;
   let running = false;
+
+  // Contact: the section's window is laid exactly over the monitor's picture (wide screens only).
+  const root = document.documentElement;
+  const corner = new Vector3();
+  let aligned = false;
+  const alignContact = () => {
+    root.dataset.deskWindows = String(desk.openWindows);
+    const on = progress > 5.5 && innerWidth >= 768;
+    if (!on) { if (aligned) { delete root.dataset.screen; aligned = false; } return; }
+    camera.updateMatrixWorld();
+    let l = Infinity; let r = -Infinity; let t = Infinity; let b = -Infinity;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      corner.copy(SCREEN_CENTER).add(new Vector3(sx * SCREEN_W / 2, sy * SCREEN_H / 2, 0)).project(camera);
+      const x = (corner.x + 1) / 2 * innerWidth; const y = (1 - corner.y) / 2 * innerHeight;
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+    }
+    root.style.setProperty('--screen-l', `${l.toFixed(1)}px`);
+    root.style.setProperty('--screen-t', `${t.toFixed(1)}px`);
+    root.style.setProperty('--screen-w', `${(r - l).toFixed(1)}px`);
+    root.style.setProperty('--screen-h', `${(b - t).toFixed(1)}px`);
+    if (!aligned) { root.dataset.screen = 'on'; aligned = true; }
+  };
 
   const render = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
 
@@ -145,6 +171,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     const blur = blurMax * (1 - Math.min(1, Math.max(0, (progress - 0.4) / 0.6)));
     if (Math.abs(blur - lastBlur) > 0.05) { canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : ''; lastBlur = blur; }
     if (veilEl) veilEl.style.opacity = veil > 0 ? String(veil) : '';
+    alignContact();
     render();
     if (running) raf = requestAnimationFrame(frame);
   };

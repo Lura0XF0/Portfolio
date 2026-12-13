@@ -6,6 +6,7 @@ import { FIBER_EXIT, fiberWarp } from './fiber';
 import { EARTH_CENTER, EARTH_RADIUS, FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld, SEA_POINT } from './scenes/earth';
 import { ACCEPT_ENTRY, acceptLane, CUT_PROGRESS } from './scenes/firewall';
 import { SERVER_FOCUS } from './scenes/server';
+import { TOWER_AT } from './scenes/desk';
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -165,6 +166,8 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
   const startLook = start.clone().addScaledVector(curve.getTangentAt(U0), 2);
   const end = curve.getPointAt(1);
   const endLook = end.clone().addScaledVector(curve.getTangentAt(1), 2);
+  const front = TOWER_AT.clone().add(new Vector3(0.3, 1.6, 1.2));
+  let exit: CatmullRomCurve3 | null = null; let exitTo = NaN;
   const tmp = new Vector3();
   return (t, from, to, out) => {
     const [, A] = LAN_PHASES.approach; const [, T] = LAN_PHASES.tunnel;
@@ -180,9 +183,14 @@ export function networkToDesk(curve: Curve<Vector3>): Transition {
       out.position.copy(curve.getPointAt(u));
       out.target.copy(out.position).addScaledVector(curve.getTangentAt(u, tmp), 2);
     } else {
+      // Out of the cable, through the tower (from its back to its front), then up to the desk.
       const s = smooth(T, 1, t);
-      out.position.lerpVectors(end, to.position, s);
-      out.target.lerpVectors(endLook, to.target, smooth(0, 0.7, s));
+      if (!exit || exitTo !== to.position.x + to.position.y * 7 + to.position.z * 13) {
+        exitTo = to.position.x + to.position.y * 7 + to.position.z * 13;
+        exit = new CatmullRomCurve3([end, front, front.clone().add(new Vector3(-1.5, 2.6, 4)), to.position.clone()], false, 'centripetal');
+      }
+      exit.getPointAt(s, out.position);
+      out.target.lerpVectors(endLook, to.target, smooth(0.15, 0.85, s));
     }
     return 0;
   };
