@@ -29,3 +29,20 @@ test('captures', async ({ page }, info) => {
     await page.screenshot({ path: `${dir}/transition-${i}-${i + 1}.png` });
   }
 });
+
+// The decor alone (text hidden), at the moments worth reviewing.
+const DECOR = [0, 0.7, 1, 1.45, 1.52, 1.56, 1.6, 1.75];
+
+test('decor', async ({ page }, info) => {
+  const dir = `captures/${info.project.name}/decor`;
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.stage), { timeout: 30000 }).toBe('ready');
+  // The CSP blocks injected styles: hide the text through the CSSOM instead.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('.section__sticky, header, footer, .stage-loader, .stage-flash')) el.style.visibility = 'hidden';
+  });
+  for (const p of DECOR) {
+    await goToProgress(page, p);
+    await page.screenshot({ path: `${dir}/p${p.toFixed(2)}.png` });
+  }
+});

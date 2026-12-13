@@ -1,8 +1,9 @@
 import type { QualityTier } from './types';
 
-export interface Quality { maxDpr: number; constellationPoints: number; bloom: boolean }
+/** `servers`: how many servers the server room shows (the hero one included). */
+export interface Quality { maxDpr: number; bloom: boolean; servers: number }
 
 export const QUALITY: Record<QualityTier, Quality> = {
-  high: { maxDpr: 1.75, constellationPoints: 1800, bloom: true },
-  low: { maxDpr: 1.25, constellationPoints: 800, bloom: false },
+  high: { maxDpr: 1.75, bloom: true, servers: 9 },
+  low: { maxDpr: 1.25, bloom: false, servers: 5 },
 };

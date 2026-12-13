@@ -1,0 +1,45 @@
+// The GLB files the scenes load: present, light, quantized (no WebAssembly decoder), with the
+// named nodes the code relies on.
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { statSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+/** Model → [budget in KiB, required node names or patterns with their minimum count]. */
+const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
+  server: [600, [['anchor_cable', 1], [/^led_act_\d\d$/, 12], [/^led_flt_\d\d$/, 12],
+    ['led_power', 1], ['led_uid', 1], ['led_health', 1], ['chassis', 1], ['rack', 1]]],
+};
+
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+
+for (const [name, [budget, nodes]] of Object.entries(MODELS)) {
+  describe(`${name}.glb`, () => {
+    const file = `public/models/${name}.glb`;
+
+    it(`stays under ${budget} KiB`, () => {
+      expect(statSync(file).size / 1024).toBeLessThan(budget);
+    });
+
+    it('has the nodes the scene uses', async () => {
+      const names = (await io.read(file)).getRoot().listNodes().map((n) => n.getName());
+      for (const [pattern, min] of nodes) {
+        const count = names.filter((n) => (typeof pattern === 'string' ? n === pattern : pattern.test(n))).length;
+        expect(count, String(pattern)).toBeGreaterThanOrEqual(min);
+      }
+    });
+
+    it('draws repeated parts as GPU instances', async () => {
+      const root = (await io.read(file)).getRoot();
+      const counts = root.listNodes().map((n) => n.getExtension<import('@gltf-transform/extensions').InstancedMesh>('EXT_mesh_gpu_instancing')?.getAttribute('TRANSLATION')?.getCount() ?? 0);
+      expect(Math.max(0, ...counts)).toBeGreaterThanOrEqual(name === 'server' ? 12 : 0);
+    });
+
+    it('is quantized, without Draco or meshopt', async () => {
+      const used = (await io.read(file)).getRoot().listExtensionsUsed().map((e) => e.extensionName);
+      expect(used).toContain('KHR_mesh_quantization');
+      expect(used).not.toContain('KHR_draco_mesh_compression');
+      expect(used).not.toContain('EXT_meshopt_compression');
+    });
+  });
+}

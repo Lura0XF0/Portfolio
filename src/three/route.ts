@@ -10,12 +10,11 @@ export interface Route { sample(p: number, out: CameraKey): { flash: number } }
 export const lerpTransition: Transition = (t, from, to, out) => {
   out.position.lerpVectors(from.position, to.position, t);
   out.target.lerpVectors(from.target, to.target, t);
-  out.packet.lerpVectors(from.packet, to.packet, t);
   return 0;
 };
 
 const copyKey = (k: CameraKey, out: CameraKey) => {
-  out.position.copy(k.position); out.target.copy(k.target); out.packet.copy(k.packet);
+  out.position.copy(k.position); out.target.copy(k.target);
 };
 
 /** `keys` has one entry per section (7); `transitions[i]` plays between section i and i+1. */

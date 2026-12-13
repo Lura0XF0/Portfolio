@@ -4,11 +4,9 @@ import { REST_END } from '../../src/scripts/scroll/progress';
 import { buildRoute, type Transition } from '../../src/three/route';
 import type { CameraKey } from '../../src/three/types';
 
-const key = (x: number): CameraKey => ({
-  position: new Vector3(x, 1, 10), target: new Vector3(x, 0, 0), packet: new Vector3(x, 0.5, 0),
-});
+const key = (x: number): CameraKey => ({ position: new Vector3(x, 1, 10), target: new Vector3(x, 0, 0) });
 const keys = [0, 20, 40, 60, 80, 100, 110].map(key);
-const blank = (): CameraKey => ({ position: new Vector3(), target: new Vector3(), packet: new Vector3() });
+const blank = (): CameraKey => ({ position: new Vector3(), target: new Vector3() });
 
 describe('buildRoute', () => {
   const route = buildRoute(keys);
@@ -20,7 +18,6 @@ describe('buildRoute', () => {
         route.sample(p, out);
         expect(out.position.distanceTo(keys[i].position), `p=${p}`).toBeLessThan(1e-9);
         expect(out.target.distanceTo(keys[i].target)).toBeLessThan(1e-9);
-        expect(out.packet.distanceTo(keys[i].packet)).toBeLessThan(1e-9);
       }
     }
   });
@@ -50,7 +47,7 @@ describe('buildRoute', () => {
   it('uses a custom transition when one is given', () => {
     const lift: Transition = (t, from, to, out) => {
       out.position.lerpVectors(from.position, to.position, t).setY(50);
-      out.target.copy(to.target); out.packet.copy(to.packet);
+      out.target.copy(to.target);
       return 0.5;
     };
     const custom = buildRoute(keys, { 2: lift });
