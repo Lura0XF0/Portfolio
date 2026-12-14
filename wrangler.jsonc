@@ -1,0 +1,13 @@
+// Déploiement sur Cloudflare Workers (fichiers statiques uniquement, sans code serveur).
+// Cloudflare lance « npm run build » puis « npx wrangler deploy », qui publie le dossier dist.
+// Les en-têtes de sécurité viennent de public/_headers, appliqué aussi par Workers.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio",
+  "compatibility_date": "2026-12-14",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  }
+}
