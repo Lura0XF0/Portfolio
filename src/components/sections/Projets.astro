@@ -1,0 +1,14 @@
+---
+import Section from '../Section.astro';
+import Detail from '../Detail.astro';
+import Experience from '../Experience.astro';
+import { PROJETS, SECTIONS } from '../../content/site';
+const meta = SECTIONS.find((s) => s.id === 'projets')!;
+---
+<Section id="projets" side="center">
+  <h2 slot="title" id="projets-titre">{meta.menuLabel}</h2>
+  <p class="summary">{meta.summary}</p>
+  <Detail id="projets">
+    <div class="experiences">{PROJETS.map((p) => <Experience item={p} />)}</div>
+  </Detail>
+</Section>

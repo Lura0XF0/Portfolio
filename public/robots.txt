@@ -1,0 +1,7 @@
+# Portfolio de Maxime Lubrano : tout le site peut être exploré.
+# Le CV (avec le numéro de téléphone) n'est pas bloqué ici, mais exclu des résultats de recherche
+# par l'en-tête « X-Robots-Tag: noindex » (voir _headers) : un robot doit pouvoir le lire pour le respecter.
+User-agent: *
+Allow: /
+
+Sitemap: https://maximelubrano.fr/sitemap.xml

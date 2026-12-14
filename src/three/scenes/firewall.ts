@@ -1,14 +1,15 @@
 // Sécurité réseau and Infrastructure: three racks in a company's server room
-// (public/models/firewall.glb), against a wall (firewall-room.ts). The camera first faces the
+// (src/assets/models/firewall.glb), against a wall (firewall-room.ts). The camera first faces the
 // firewall in the middle rack. Scrolling on, it comes close to the firewall's small screen, which
 // turns green (« paquet accepté »), then rises to the switch at the top of the rack: its patch
 // cords go up to the patch panel, each VLAN in its own colour, with calm glows running down them
 // and the switch's port LEDs steady, each blinking very rarely. The camera then goes into one of those cords (lan.ts).
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DirectionalLight,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, CatmullRomCurve3, Color, DirectionalLight,
   DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, PlaneGeometry, PointLight, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { progressFor } from '../../scripts/scroll/progress';
@@ -27,8 +28,8 @@ const world = (v: Vector3) => v.clone().multiplyScalar(FIREWALL_SCALE).add(FIREW
 const U = 0.04445;
 const W_BODY = 0.434;
 const SWITCH_U = 5;
-const RINGS_U = [1, 6];
-const PATCH_U = [7, 8];
+const RINGS_U = [1, 4, 6];
+const PATCH_U = [7, 3];
 
 /** Port `n` (0..23) of the switch: three blocks of four columns, two rows (model units). */
 export function switchPortLocal(n: number): Vector3 {
@@ -38,8 +39,27 @@ export function switchPortLocal(n: number): Vector3 {
 }
 /** Jack `k` (0..23) of patch panel `panel` (0, the lower one, or 1), in model units. */
 export function patchJackLocal(panel: number, k: number): Vector3 {
-  return new Vector3(-0.19 + k * 0.0165 + (k >= 12 ? 0.006 : 0), PATCH_U[panel] * U + U / 2 - 0.0038, 0.004);
+  return new Vector3(jackX(k), PATCH_U[panel] * U + U / 2 - 0.0038, 0.004);
 }
+const jackX = (k: number) => -0.19 + k * 0.0165 + (k >= 12 ? 0.006 : 0);
+/** The switch's twelve port columns (x, left to right): the cable managers' slots are there too (firewall.py). */
+export const SW_COLUMNS = Array.from({ length: 12 }, (_, c) => -0.083 + Math.floor(c / 4) * 0.0715 + (c % 4) * 0.0158);
+/** Each column's jack: the nearest one above it, left to right, so that no two cords cross. */
+const COLUMN_JACK = (() => {
+  const out: number[] = []; let prev = -1;
+  for (const x of SW_COLUMNS) {
+    let best = prev + 1;
+    for (let k = prev + 1; k < 24; k++) if (Math.abs(jackX(k) - x) < Math.abs(jackX(best) - x)) best = k;
+    out.push(best); prev = best;
+  }
+  return out;
+})();
+/** Where switch port `n`'s cord goes: the top row up to the patch panel above the switch, the bottom row down to
+ *  the one below it, each straight in line with its column (as in a real rack: no cord crosses another). */
+export function jackOf(n: number): { panel: number; k: number } {
+  return { panel: n % 2, k: COLUMN_JACK[Math.floor(n / 8) * 4 + Math.floor((n % 8) / 2)] };
+}
+const jackLocalOf = (n: number) => { const j = jackOf(n); return patchJackLocal(j.panel, j.k); };
 
 export interface Vlan { color: Color; ports: number[] }
 /** The VLANs, told apart only by the colour of their cords: offices, servers, telephony. */
@@ -49,13 +69,13 @@ export const VLANS: Vlan[] = [
   { color: new Color(0xd18f2c), ports: [16, 17, 18, 19, 20] },
 ];
 /** The two uplinks, down to the firewall's LAN ports. */
-const UPLINKS = [22, 23];
+const UPLINKS = [21, 23];
 /** The cord the camera goes into: switch port 10 to jack 10 of the lower patch panel. */
 export const DESK_PORT = 10;
 /** Where that cord plugs into the patch panel (world units): the camera goes in there. */
-export const DESK_JACK = world(patchJackLocal(0, DESK_PORT));
+export const DESK_JACK = world(jackLocalOf(DESK_PORT));
 /** The end of that cord's boot, in front of the jack. */
-export const DESK_PLUG_END = world(patchJackLocal(0, DESK_PORT).add(new Vector3(0, 0, 0.036)));
+export const DESK_PLUG_END = world(jackLocalOf(DESK_PORT).add(new Vector3(0, 0, 0.036)));
 /** The firewall's small screen, and the switch (world units). */
 export const LCD_AT = world(new Vector3(-W_BODY / 2 + 0.091, U / 2 + 0.002, 0.0031));
 export const SWITCH_AT = world(new Vector3(0, SWITCH_U * U + U / 2, 0));
@@ -76,15 +96,49 @@ export const CUT_PROGRESS = 0.45;
 
 const ROOM_AIR = new Color(0x2a3133);
 
-/** A smooth cord between two plugs, out of each plug straight, through a cable-manager ring between them. */
-function cord(from: Vector3, to: Vector3, ring: Vector3): CatmullRomCurve3 {
-  const out = (p: Vector3, d: number) => p.clone().add(new Vector3(0, 0, d));
+/** How far in front of the racks the cords run (inside the fingers of the cable managers, 64 mm deep). */
+const LANE = 0.05;
+/** Out of a plug straight, then a quarter turn towards `up` (+1 or -1), into the lane. */
+function bend(p: Vector3, up: number): Vector3[] {
+  const r = LANE - 0.044;
+  return [
+    p.clone().add(new Vector3(0, 0, 0.036)), p.clone().add(new Vector3(0, 0, 0.044)),
+    new Vector3(p.x, p.y + up * r * 0.29, 0.044 + r * 0.71),
+    new Vector3(p.x, p.y + up * r, LANE),
+  ];
+}
+/** The same at the far end of a cord: the points in the order the cord arrives. */
+const arrive = (p: Vector3, from: number) => bend(p, from).reverse();
+
+/** A cord from switch port `sw` to its jack: out of the plug, a quarter turn, straight up (or down) in line
+ *  with its column, so between two fingers of the cable manager, and only past the manager a slight slant
+ *  to the jack. Listed from the jack to the switch (the way the glows run). */
+export function riser(sw: Vector3, jack: Vector3): CatmullRomCurve3 {
+  const up = Math.sign(jack.y - sw.y);
+  // The edge of the patch panel, where the cord leaves the cable manager.
+  const edge = up > 0 ? PATCH_U[0] * U - 0.002 : (PATCH_U[1] + 1) * U + 0.002;
+  const points = [
+    ...bend(sw, up),
+    new Vector3(sw.x, sw.y + up * 0.02, LANE),
+    new Vector3(sw.x, edge, LANE),
+    ...arrive(jack, -up),
+  ];
+  return new CatmullRomCurve3(points.reverse(), false, 'centripetal');
+}
+
+/** An uplink: down from the switch in line with its column, into the open band of the lower cable manager,
+ *  sideways along it, out through the slot above the firewall's port (`slot`), into the port. */
+function uplink(from: Vector3, to: Vector3, band: number, slot: number): CatmullRomCurve3 {
+  const top = (RINGS_U[0] + 1) * U; const bottom = RINGS_U[0] * U;
   return new CatmullRomCurve3([
-    out(from, 0.036), out(from, 0.05),
-    new Vector3((from.x * 2 + ring.x) / 3, from.y + Math.sign(ring.y - from.y) * 0.012, 0.045),
-    ring,
-    new Vector3((to.x * 2 + ring.x) / 3, to.y + Math.sign(ring.y - to.y) * 0.012, 0.045),
-    out(to, 0.05), out(to, 0.036),
+    ...bend(from, -1),
+    new Vector3(from.x, top + 0.01, LANE),
+    new Vector3(from.x, top - 0.012, LANE),
+    new Vector3(from.x - 0.01, band, 0.046),
+    new Vector3(slot + 0.01, band, 0.046),
+    new Vector3(slot, bottom + 0.012, LANE),
+    new Vector3(slot, bottom - 0.002, LANE),
+    ...arrive(to, 1),
   ], false, 'centripetal');
 }
 
@@ -99,22 +153,27 @@ function paint(g: BufferGeometry, c: Color): BufferGeometry {
 }
 
 const PLUG = new Color(0xb9c4c8);
-/** An RJ45 plug in a port: its clear body, the latch, the snagless boot in the cord's colour with its ribs. */
+/** An RJ45 plug in a port: its clear body with the gold contacts, the latch, the snagless boot in the cord's
+ *  colour, rounded, with a tapered strain relief and its rings, into the cord. */
 function plug(p: Vector3, color: Color, latchUp = false): BufferGeometry[] {
   const side = latchUp ? 1 : -1;
-  const dark = color.clone().multiplyScalar(0.72);
-  const b = (w: number, h: number, d: number, y: number, z: number, c: Color) =>
-    paint(new BoxGeometry(w, h, d).translate(p.x, p.y + y, p.z + z), c);
+  const dark = color.clone().multiplyScalar(0.8);
+  const at = (g: BufferGeometry, y: number, z: number, c: Color) => paint(g.translate(p.x, p.y + y, p.z + z), c);
+  const rounded = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, r);
+  const taper = (r0: number, r1: number, len: number) => new CylinderGeometry(r1, r0, len, 12, 1).rotateX(Math.PI / 2);
   return [
-    b(0.0112, 0.0078, 0.018, 0, 0.008, PLUG),
-    b(0.0044, 0.0012, 0.011, side * 0.0044, 0.011, PLUG),            // the latch
-    b(0.0098, 0.0086, 0.017, 0, 0.0245, color),                     // the boot
-    b(0.0062, 0.0020, 0.010, side * 0.0050, 0.0195, color),         // its hood over the latch
-    b(0.0104, 0.0092, 0.0014, 0, 0.0300, dark),                     // ribs
-    b(0.0104, 0.0092, 0.0014, 0, 0.0330, dark),
-    b(0.0070, 0.0070, 0.006, 0, 0.0365, color),                     // strain relief, into the cord
+    at(rounded(0.0114, 0.0080, 0.018, 0.0012), 0, 0.008, PLUG),
+    at(new BoxGeometry(0.0080, 0.0006, 0.004), -side * 0.0041, 0.0155, GOLD),             // the contacts
+    at(rounded(0.0046, 0.0014, 0.011, 0.0005), side * 0.0045, 0.011, PLUG),              // the latch
+    at(rounded(0.0102, 0.0090, 0.016, 0.0022), 0, 0.0240, color),                        // the boot
+    at(rounded(0.0066, 0.0024, 0.009, 0.0010), side * 0.0048, 0.0190, color),            // its hood over the latch
+    at(taper(0.0042, 0.0030, 0.012), 0, 0.0375, color),                                  // strain relief, into the cord
+    at(taper(0.0044, 0.0043, 0.0012), 0, 0.0340, dark),                                  // and its rings
+    at(taper(0.0040, 0.0039, 0.0012), 0, 0.0372, dark),
+    at(taper(0.0036, 0.0035, 0.0012), 0, 0.0404, dark),
   ];
 }
+const GOLD = new Color(0xc9a24e);
 
 /** The firewall's small status screen: its name at rest; « paquet accepté » in green once scrolled on. */
 function statusScreen(): { mesh: Mesh; set(accepted: boolean): void } | null {
@@ -181,10 +240,18 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
   let accepted = false;
 
   const module: SceneModule = {
-    id: 'securite', group,
+    id: 'competences', group,
     // Facing the firewall, at eye height, the rack around it.
     // Up close on the firewall: it fills the width of the view.
     key: (_side, t): CameraKey => frontOf(FIREWALL_AT, t),
+    // The details (Compétences): up close on the firewall's small screen.
+    detailKey: (t): CameraKey => {
+      const b = frontOf(FIREWALL_AT, t);
+      const back = b.position.sub(b.target).multiplyScalar(0.42);
+      // The text column covers the left: the screen sits a little right of the middle (about 62 %).
+      const aside = new Vector3(back.length() * 0.13, 0, 0);
+      return { target: LCD_AT.clone().add(aside), position: LCD_AT.clone().add(back).add(aside) };
+    },
     visibleAt: (prog) => prog > progressFor(2, CUT_PROGRESS) - 0.004 && prog < 4.99,
     // In the room, the air is a soft grey: never black.
     ambience(camera, out: Ambience) {
@@ -207,25 +274,28 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
       // The cords: each VLAN's ports up to their jacks, through the ring panel; the uplinks down to the
       // firewall; the line from the operator's box to the WAN port; one cord down to the servers.
       const parts: BufferGeometry[] = [];
-      const radial = tier === 'high' ? 8 : 5;
+      const radial = tier === 'high' ? 10 : 6;
       const add = (curve: CatmullRomCurve3, c: Color, run: { port: number } | null) => {
-        parts.push(paint(new TubeGeometry(curve, 40, 0.0027, radial, false), c));
+        parts.push(paint(new TubeGeometry(curve, 72, 0.0027, radial, false), c));
         if (run) runs.push({ curve, color: c, port: run.port, period: 3.6 + hash(run.port, 2) * 3.2, offset: hash(run.port, 9) * 7 });
       };
-      const ringAt = (u: number, x: number, i: number) =>
-        new Vector3(Math.max(-0.18, Math.min(0.18, Math.round(x / 0.09) * 0.09)) + ((i % 5) - 2) * 0.005, u * U + U / 2 + 0.002 + (Math.floor(i / 5) % 3 - 1) * 0.006, 0.034);
-      VLANS.forEach((v) => v.ports.forEach((port, i) => {
-        const sw = switchPortLocal(port); const jack = patchJackLocal(0, port);
-        // From the jack down to the switch: the way the glows run.
-        add(cord(jack, sw, ringAt(RINGS_U[1], (sw.x + jack.x) / 2, i + port)), v.color, { port });
+      // Each VLAN's ports straight up to the patch panels, through the finger panel between them.
+      VLANS.forEach((v) => v.ports.forEach((port) => {
+        const sw = switchPortLocal(port); const jack = jackLocalOf(port);
+        add(riser(sw, jack), v.color, { port });
         parts.push(...plug(sw, v.color, port % 2 === 1), ...plug(jack, v.color));
       }));
+      // The uplinks, down to the firewall's LAN ports through the lower finger panel, each out of its own slot.
       const grey = new Color(0x9aa3a6);
+      const band = RINGS_U[0] * U + U / 2;
+      const used = new Set<number>();
       UPLINKS.forEach((port, i) => {
         const fw = local(`anchor_port_${i + 1}`);
         if (!fw) return;
         const sw = switchPortLocal(port);
-        add(cord(fw, sw, ringAt(RINGS_U[0], (fw.x + sw.x) / 2, i * 5)), grey, { port });
+        const slot = SW_COLUMNS.filter((x) => !used.has(x)).reduce((a, b) => (Math.abs(b - fw.x) < Math.abs(a - fw.x) ? b : a));
+        used.add(slot);
+        add(uplink(sw, fw, band + (i - 0.5) * 0.0065, slot), grey, { port });
         parts.push(...plug(fw, grey), ...plug(sw, grey, port % 2 === 1));
       });
       const wan = local('anchor_port_0'); const ont = local('anchor_ont');
@@ -273,7 +343,8 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
         positions.push(room.worldToLocal(ob.getWorldPosition(new Vector3())));
       });
       const n = leds.length;
-      lights = new InstancedMesh(new PlaneGeometry(0.0026, 0.0022), new MeshBasicMaterial({ toneMapped: false }), n);
+      // Round lights, like the lenses they shine through.
+      lights = new InstancedMesh(new CircleGeometry(0.00125, 16), new MeshBasicMaterial({ toneMapped: false }), n);
       halos = new InstancedMesh(new PlaneGeometry(0.011, 0.011), new MeshBasicMaterial({
         map: glowTexture(), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0.25,
       }), n);
@@ -321,9 +392,15 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
 /** Infrastructure: the same racks, the camera at the switch and the patch panel above the firewall. */
 export function createInfra(): SceneModule {
   return {
-    id: 'infra', group: new Group(),
+    id: 'projets', group: new Group(),
     // The same framing as on the firewall, raised to the switch (and the cords going up to the patch panel).
     key: (_side, t): CameraKey => frontOf(SWITCH_VIEW, t),
+    // The details (Projets): level with the cords, a little from the side, so they read as they run.
+    detailKey: (t): CameraKey => {
+      const b = frontOf(SWITCH_VIEW, t);
+      const back = b.position.sub(b.target).setY(0).multiplyScalar(0.62).applyAxisAngle(new Vector3(0, 1, 0), 0.28);
+      return { target: SWITCH_VIEW.clone(), position: SWITCH_VIEW.clone().add(back) };
+    },
     visibleAt: () => false,
     update() {},
   };

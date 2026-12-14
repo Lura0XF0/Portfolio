@@ -1,0 +1,41 @@
+---
+import Section from '../Section.astro';
+import Detail from '../Detail.astro';
+import Experience from '../Experience.astro';
+import { COMPANIES, SECTIONS } from '../../content/site';
+const meta = SECTIONS.find((s) => s.id === 'experience')!;
+// The details: the companies, each with its logo and a short description; a click fades to all
+// that was done there (detail.ts). Without the scripts, everything is simply shown.
+---
+<Section id="experience" side="center">
+  <h2 slot="title" id="experience-titre">{meta.menuLabel}</h2>
+  <p class="summary">{meta.summary}</p>
+  <Detail id="experience">
+    <div class="companies">
+      <ul class="company-list">
+        {COMPANIES.map((c) => (
+          <li>
+            <button class="company" type="button" aria-controls={`company-${c.id}`} aria-expanded="false">
+              <span class="company__logo"><img src={c.logo} alt="" width="192" height="192" loading="lazy" decoding="async" /></span>
+              <span class="company__text"><span class="company__name">{c.name}</span><span class="company__brief">{c.brief}</span></span>
+              <span class="company__go" aria-hidden="true"></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {COMPANIES.map((c) => (
+        <article class="company-detail" id={`company-${c.id}`} aria-labelledby={`company-${c.id}-name`}>
+          <button class="company-back" type="button">Toutes les entreprises</button>
+          <header class="company-detail__head">
+            <span class="company__logo"><img src={c.logo} alt="" width="192" height="192" loading="lazy" decoding="async" /></span>
+            <div>
+              <h3 id={`company-${c.id}-name`}>{c.name}</h3>
+              <p class="context">{c.period ? `${c.role} ${c.period}.` : c.role}</p>
+            </div>
+          </header>
+          <div class="experiences">{c.work.map((w) => <Experience item={w} />)}</div>
+        </article>
+      ))}
+    </div>
+  </Detail>
+</Section>

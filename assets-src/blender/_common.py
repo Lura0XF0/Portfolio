@@ -55,17 +55,19 @@ class Builder:
     def __init__(self, name, mats):
         self.name, self.mats, self.bm = name, mats, bmesh.new()
 
-    def _finish(self, verts, mi, bevel):
+    def _finish(self, verts, mi, bevel, segments=2, depth_edges_only=False):
         faces = {f for v in verts for f in v.link_faces}
         for f in faces: f.material_index = mi
         if bevel > 0:
             edges = list({e for v in verts for e in v.link_edges})
-            bmesh.ops.bevel(self.bm, geom=edges, offset=bevel, offset_type='OFFSET', segments=2,
+            if depth_edges_only:  # only the edges along Y: a rounded rectangle seen from the front, few vertices
+                edges = [e for e in edges if abs((e.verts[1].co - e.verts[0].co).normalized().y) > 0.9]
+            bmesh.ops.bevel(self.bm, geom=edges, offset=bevel, offset_type='OFFSET', segments=segments,
                             profile=0.5, affect='EDGES', clamp_overlap=True)
 
-    def box(self, size, loc, mi=0, bevel=0.0):
+    def box(self, size, loc, mi=0, bevel=0.0, segments=2, depth_edges_only=False):
         r = bmesh.ops.create_cube(self.bm, size=1.0, matrix=Matrix.LocRotScale(Vector(loc), None, Vector(size)))
-        self._finish(r['verts'], mi, bevel)
+        self._finish(r['verts'], mi, bevel, segments, depth_edges_only)
 
     def cyl(self, radius, depth, loc, mi=0, axis='Z', segments=24, bevel=0.0):
         rot = {'Z': None, 'Y': Matrix.Rotation(math.pi / 2, 4, 'X').to_quaternion(),

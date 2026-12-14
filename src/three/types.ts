@@ -25,6 +25,8 @@ export interface SceneModule {
   ambience?(camera: Vector3, out: Ambience): boolean;
   /** Near and far clipping planes for a camera at this place, or null for the default. */
   clip?(camera: Vector3): [number, number] | null;
+  /** The view when the category's details are open (default: a little closer, turned aside). */
+  detailKey?(tier: QualityTier): CameraKey;
   /** Only the last scene: the camera key of the Contact section. */
   contactKey?(tier: QualityTier, aspect?: number): CameraKey;
 }

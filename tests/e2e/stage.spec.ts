@@ -45,7 +45,7 @@ test('sans WebGL : fond de repli, texte lisible, défilement normal', async ({ p
   await page.goto('/');
   await expect.poll(() => stage(page)).toBe('fallback');
   await expect(page.locator('html')).not.toHaveClass(/is-staged/);
-  await expect(page.locator('#akelion .section__text')).toBeVisible();
+  await expect(page.locator('#experience .section__text')).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -62,12 +62,12 @@ test('perte du contexte WebGL : bascule propre vers le repli', async ({ page }) 
 });
 
 test('modèles lents : le texte n’attend rien, aucune erreur', async ({ page, isMobile }) => {
-  await page.route('**/models/*.glb', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.continue(); });
+  await page.route('**/*.glb', async (route) => { await new Promise((r) => setTimeout(r, 5000)); await route.continue(); });
   const problems = watchPage(page);
   await page.goto('/');
   if (isMobile) await page.locator('header button[aria-controls]').click();
-  await page.locator('header nav a[href="#akelion"]').click();
-  await expect.poll(() => page.locator('#akelion .section__text').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await page.locator('header nav a[href="#experience"]').click();
+  await expect.poll(() => page.locator('#experience .section__text').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   expect(problems).toEqual([]);
 });
 
@@ -92,7 +92,7 @@ test('Contact : la fenêtre HTML est posée sur l’écran 3D, cliquable, et plu
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.screen ?? ''), { timeout: 8000 }).toBe('on');
   await page.waitForTimeout(800);
   const { box, screen, vw, vh, tab } = await page.evaluate(() => {
-    const r = document.querySelector('#contact .section__text')!.getBoundingClientRect();
+    const r = document.querySelector('#coordonnees .section__text')!.getBoundingClientRect();
     const css = getComputedStyle(document.documentElement);
     const v = (n: string) => parseFloat(css.getPropertyValue(n));
     return {
@@ -104,11 +104,31 @@ test('Contact : la fenêtre HTML est posée sur l’écran 3D, cliquable, et plu
   const scale = [vw, vh, vw, vh];
   box.forEach((x, i) => expect(Math.abs(x - screen[i]) / scale[i], `côté ${i}`).toBeLessThan(0.02));
   expect(tab).toBe('site');
-  const linkedin = page.locator('#contact a', { hasText: 'LinkedIn' });
+  const linkedin = page.locator('#coordonnees a', { hasText: 'LinkedIn' });
   await expect(linkedin).toBeVisible();
   const hit = await linkedin.evaluate((a) => {
     const r = a.getBoundingClientRect();
     return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('a') === a;
   });
   expect(hit).toBe(true);
+});
+
+test('Contact : la page sur l’écran garde sa mise en page quand la souris bouge, et ne couvre jamais le texte Contact', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'sur mobile, la fenêtre Contact reste en bas de l’écran');
+  await page.goto('/#contact');
+  await expect.poll(() => stage(page), { timeout: 15000 }).toBe('ready');
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => document.documentElement.dataset.screen ?? '')).toBe('');
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.screen ?? ''), { timeout: 8000 }).toBe('on');
+  const card = () => page.evaluate(() => {
+    const c = document.querySelector<HTMLElement>('#coordonnees .home__contact')!;
+    return [c.offsetWidth, c.offsetHeight];
+  });
+  const sizes = [];
+  for (const [x, y] of [[100, 100], [1200, 700], [640, 400]]) {
+    await page.mouse.move(x, y, { steps: 4 }); await page.waitForTimeout(500);
+    sizes.push(await card());
+  }
+  for (const s of sizes) expect(s).toEqual(sizes[0]);
 });

@@ -46,14 +46,14 @@ a { color: inherit; }
   font-family: var(--f-display); font-weight: 600; font-size: var(--t-md);
   text-decoration: none; letter-spacing: -0.01em;
 }
-.site-nav ul { display: flex; gap: var(--space-6); align-items: center; }
+.site-nav ol { display: flex; gap: var(--space-6); align-items: center; }
+.toc__track { display: none; }
 .site-nav a {
   display: inline-block; padding-block: var(--space-2);
   color: var(--c-ink-2); text-decoration: none; font-size: var(--t-sm); font-weight: 500;
   transition: color 0.2s;
 }
 .site-nav a:hover { color: var(--c-ink); }
-.site-nav a.site-nav__contact { color: var(--c-accent); }
 .menu-button {
   font: 500 var(--t-sm) / 1 var(--f-text); color: var(--c-ink);
   background: rgb(var(--c-scrim) / 0.6); border: 1px solid var(--c-line); border-radius: 999px;
@@ -68,12 +68,39 @@ a { color: inherit; }
     background: rgb(var(--c-scrim) / 0.97);
   }
   .menu-ready .site-nav:not(.is-open) { display: none; }
-  .menu-ready .site-nav ul { flex-direction: column; align-items: stretch; gap: 0; }
+  .menu-ready .site-nav ol { flex-direction: column; align-items: stretch; gap: 0; }
   .menu-ready .site-nav a { display: block; padding: var(--space-3) var(--space-2); font-size: var(--t-base); }
   html:not(.menu-ready) .site-header { position: absolute; height: auto; flex-wrap: wrap; padding-block: var(--space-4); }
-  html:not(.menu-ready) .site-nav ul { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+  html:not(.menu-ready) .site-nav ol { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 }
 @media (min-width: 900px) { .menu-button { display: none; } }
+
+/* Wide screens: the table of contents stands at the top right, one title under the other. A line
+   runs down beside it with the scroll (toc.ts sets --toc-fill), through a dot at each title. */
+@media (min-width: 900px) {
+  .site-nav { position: fixed; top: calc(var(--header-h) + var(--space-2)); right: var(--gutter); padding-right: 1.5rem; }
+  .site-nav ol { flex-direction: column; align-items: flex-end; gap: 0; }
+  .site-nav li { position: relative; height: 2.4rem; display: flex; align-items: center; }
+  .site-nav a { padding: var(--space-2) 0; text-shadow: 0 1px 12px rgb(var(--c-scrim) / 0.9); }
+  .site-nav li::after {
+    content: ''; position: absolute; top: 50%; right: calc(-0.8rem - 3px); width: 8px; height: 8px; margin-top: -4px;
+    border-radius: 50%; background: var(--c-bg); border: 1.5px solid rgb(255 255 255 / 0.35);
+    transition: background-color 0.3s, border-color 0.3s, transform 0.3s;
+  }
+  .site-nav li.is-past::after { background: var(--c-accent); border-color: var(--c-accent); }
+  .site-nav li.is-current::after { background: var(--c-accent); border-color: var(--c-accent); transform: scale(1.35); }
+  .site-nav li.is-current a { color: var(--c-ink); font-weight: 600; }
+  .toc__track {
+    display: block; position: absolute; right: 0.7rem; top: 1.2rem; bottom: 1.2rem; width: 2px; z-index: -1;
+    border-radius: 2px; background: rgb(255 255 255 / 0.16);
+  }
+  /* On the workstation's screen, the page takes the view: the table of contents steps aside. */
+  .site-nav { transition: opacity 0.4s; }
+  .site-nav.is-away { opacity: 0; pointer-events: none; }
+  .toc__fill {
+    display: block; width: 100%; height: calc(var(--toc-fill, 0) * 100%); border-radius: 2px; background: var(--c-accent);
+  }
+}
 
 /* ---------- Sections : le texte au milieu, le décor en fond ---------- */
 main { position: relative; z-index: 1; }
@@ -144,7 +171,99 @@ main { position: relative; z-index: 1; }
 .section__head h2 { font-size: clamp(2.25rem, 1.6rem + 2.6vw, 3.5rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.02; }
 .section__head::after { content: ''; width: 3rem; height: 2px; border-radius: 2px; background: var(--c-accent); }
 @media (min-width: 768px) { .section__text:not(.window) .points { font-size: var(--t-md); gap: var(--space-3); } }
-.section__text:not(.window) .tools { padding-top: var(--space-4); border-top: 1px solid rgb(255 255 255 / 0.12); }
+
+/* Each category: its title, one sentence, and the way into its details. */
+.summary { font-size: var(--t-lg); line-height: 1.45; max-width: 34ch; }
+.detail-open {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-3);
+  min-height: 2.9rem; padding: 0 var(--space-6); border-radius: 999px; cursor: pointer;
+  font: 600 var(--t-base) / 1 var(--f-text); color: var(--c-on-accent); text-decoration: none; text-shadow: none;
+  background: var(--c-accent); border: 0; box-shadow: 0 0 0 6px rgb(159 187 166 / 0.16), 0 8px 30px rgb(0 0 0 / 0.35);
+  transition: box-shadow 0.25s, transform 0.25s;
+}
+.detail-open:hover { box-shadow: 0 0 0 9px rgb(159 187 166 / 0.22), 0 8px 30px rgb(0 0 0 / 0.35); transform: translateY(-1px); }
+.detail-open span { width: 0.5rem; height: 0.5rem; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); margin-left: -0.1rem; }
+.detail-close {
+  align-self: flex-start; min-height: 2.75rem; padding: 0 var(--space-6); border-radius: 999px; cursor: pointer;
+  font: 500 var(--t-sm) / 1 var(--f-text); color: var(--c-ink); background: transparent; border: 1px solid rgb(255 255 255 / 0.3);
+}
+.detail { display: flex; flex-direction: column; gap: var(--space-8); }
+html:not(.has-details) button.detail-open, html:not(.has-details) .detail-close { display: none; }
+
+/* With the scripts: the details open on demand, the whole text moving to a column on the left,
+   over a shade, while the decor comes into focus on the right (Stage.ts). */
+html.has-details .detail { display: none; }
+html.has-details .section.is-detail {
+  & .section__sticky::before { opacity: 0; }
+  & .section__text {
+    position: fixed; inset: 0 auto 0 0; width: min(38rem, 48vw); max-width: none; justify-content: flex-start;
+    padding: calc(var(--header-h) + var(--space-8)) var(--space-8) var(--space-8) var(--gutter);
+    overflow: hidden; padding-bottom: 0;
+    background: linear-gradient(90deg, rgb(var(--c-scrim) / 0.94) 0%, rgb(var(--c-scrim) / 0.86) 70%, rgb(var(--c-scrim) / 0));
+    animation: detail-in 0.5s ease-out;
+  }
+  /* The title stays put; the details scroll under it, fading out at their top edge. */
+  & .section__head, & .summary { flex: none; }
+  & .detail {
+    display: flex; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    margin-right: calc(-1 * var(--space-4)); padding: var(--space-4) var(--space-4) var(--space-8) 0; margin-top: calc(-1 * var(--space-4));
+    mask-image: linear-gradient(transparent, #000 var(--space-4));
+  }
+  /* A company open: its own text takes the room of the category's sentence. */
+  &:has(.companies.is-company) .summary { display: none; }
+  & button.detail-open { display: none; }
+  & .summary { color: var(--c-ink-2); }
+}
+/* Compétences: each field a short heading over its tools, set as tags; two fields a row when wide. */
+.tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-6) var(--space-8); font-size: var(--t-sm); }
+.tools__group { display: flex; flex-direction: column; gap: var(--space-3); }
+.detail .tools { grid-template-columns: 1fr; gap: var(--space-5, 1.25rem); }
+.tools dt { color: var(--c-accent); font-weight: 600; font-size: var(--t-sm); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chips li {
+  padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(255 255 255 / 0.04); color: var(--c-ink); font-weight: 500; line-height: 1.2; text-shadow: none;
+}
+
+/* Expérience: the companies, then one company's work. */
+.company-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.company {
+  width: 100%; display: flex; align-items: center; gap: var(--space-4); text-align: left; cursor: pointer;
+  padding: var(--space-4); border-radius: 0.9rem; color: inherit; font: inherit;
+  border: 1px solid rgb(255 255 255 / 0.12); background: rgb(255 255 255 / 0.04);
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.company:hover { background: rgb(255 255 255 / 0.08); border-color: rgb(159 187 166 / 0.5); }
+.company__logo {
+  flex: none; width: 3rem; height: 3rem; border-radius: 0.75rem; display: grid; place-items: center;
+  padding: 0.5rem; background: rgb(0 0 0 / 0.35); border: 1px solid rgb(255 255 255 / 0.1);
+}
+.company__logo img { width: 100%; height: 100%; object-fit: contain; }
+.company__text { flex: 1; display: flex; flex-direction: column; gap: 0.2rem; }
+.company__name { font: 600 var(--t-md) / 1.2 var(--f-display); }
+.company__brief { color: var(--c-ink-2); font-size: var(--t-sm); line-height: 1.4; }
+.company__go { flex: none; width: 0.55rem; height: 0.55rem; border: solid var(--c-ink-2); border-width: 2px 2px 0 0; transform: rotate(45deg); margin-right: 0.3rem; }
+.company-detail { display: flex; flex-direction: column; gap: var(--space-6); }
+.company-detail__head { display: flex; align-items: center; gap: var(--space-4); }
+.company-detail__head h3 { font: 700 var(--t-lg) / 1.2 var(--f-display); }
+.company-back {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer;
+  padding: 0; border: 0; background: none; font: 500 var(--t-sm) / 1.4 var(--f-text); color: var(--c-ink-2);
+}
+.company-back::before { content: ''; width: 0.45rem; height: 0.45rem; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.company-back:hover { color: var(--c-ink); }
+/* Without the scripts every company's work is shown, under the list; with them, one at a time. */
+html:not(.has-details) .company, html:not(.has-details) .company-back { pointer-events: none; }
+html:not(.has-details) .company__go, html:not(.has-details) .company-back { display: none; }
+html.has-details .company-detail { display: none; }
+html.has-details .companies.is-company .company-list { display: none; }
+html.has-details .company-detail.is-open { display: flex; animation: company-in 0.45s ease-out; }
+@keyframes company-in { from { opacity: 0; transform: translateY(0.5rem); } }
+
+@keyframes detail-in { from { opacity: 0; transform: translateX(-1.5rem); } }
+@media (max-width: 767px) {
+  html.has-details .section.is-detail .section__text { width: 100%; padding-right: var(--gutter); background: rgb(var(--c-scrim) / 0.93); }
+}
 .lead { font-size: var(--t-md); }
 .muted { color: var(--c-ink-2); }
 
@@ -164,16 +283,19 @@ main { position: relative; z-index: 1; }
   background: var(--c-accent);
 }
 .domains { display: flex; flex-direction: row; flex-wrap: wrap; gap: var(--space-2) var(--space-8); font-weight: 500; }
+/* In the domains the dots are separators: one between two domains, centred in the gap, none before the first. */
+.section__text .domains.points { column-gap: var(--space-8); }
+.domains li { padding-left: 0; }
+.domains li::before { left: calc(var(--space-8) / -2 - 0.2rem); }
+.domains li:first-child::before { display: none; }
+/* On a phone the line wraps, and a dot would start the second line: there the gap alone separates them. */
+@media (max-width: 767px) { .domains li::before { display: none; } }
 
 .experience { display: flex; flex-direction: column; gap: var(--space-2); }
 .experience h3 { font-size: var(--t-md); line-height: 1.3; }
 .experience .context { color: var(--c-ink-2); font-size: var(--t-sm); }
 .experiences { display: flex; flex-direction: column; gap: var(--space-8); }
 
-.tools { display: grid; gap: var(--space-3); font-size: var(--t-sm); }
-.tools div { display: grid; gap: var(--space-1); }
-.tools dt { color: var(--c-ink-2); }
-.tools dd { color: var(--c-ink); }
 
 /* Boutons */
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); text-shadow: none; }
@@ -231,7 +353,7 @@ html.is-staged { scroll-padding-top: 0; }
 html.is-staged .section { height: 240lvh; }
 html.is-staged .section:last-of-type { height: 100lvh; }
 /* Longer journeys: the rest keeps its length (see progress.ts), only the camera's trip gets longer. */
-html.is-staged .section--akelion { height: 640lvh; }
+html.is-staged .section--experience { height: 640lvh; }
 html.is-staged .section--formation { height: 420lvh; }
 html.is-staged .section__sticky { position: fixed; inset: 0; height: 100svh; min-height: 0; }
 html.is-staged .section__text { will-change: opacity, transform; }
@@ -247,7 +369,6 @@ html.is-staged .section__text { will-change: opacity, transform; }
   .experiences { gap: var(--space-4); }
   .experience h3 { font-size: var(--t-base); }
   .points { gap: var(--space-1); }
-  .tools { gap: var(--space-2); font-size: 0.8125rem; }
   .button { min-height: 2.75rem; padding: 0 var(--space-4); }
 }
 
@@ -273,12 +394,12 @@ html[data-stage='fallback'] body {
    screen (positioned by Stage.ts) the browser's tabs and address bar show around it, and everything
    scales with the screen (1cqw = 1 % of its width: the same layout as the picture drawn in 3D). */
 .window__url { font-size: var(--t-sm); color: var(--c-ink-2); }
-.section--contact .browser, .section--contact .home__head, .section--contact .home__hero { display: none; }
+.section--coordonnees .browser, .section--coordonnees .home__head { display: none; }
 .home__contact { display: flex; flex-direction: column; gap: var(--space-6); }
 
-html.is-staged[data-screen='on'] .section--contact {
+html.is-staged[data-screen='on'] .section--coordonnees {
   & .section__text {
-    position: fixed; left: 0; top: 0; width: var(--screen-w); height: var(--screen-h);
+    position: fixed; left: 0; top: 0; width: 1024px; height: 576px; /* BROWSER_W × BROWSER_H */
     transform: var(--screen-m); transform-origin: 0 0; container-type: inline-size; overflow: hidden;
     /* It sits on the screen as soon as the site has loaded there: no fade, usable at once. */
     opacity: 1 !important; pointer-events: auto !important; transition: none;
@@ -345,18 +466,14 @@ html.is-staged[data-screen='on'] .section--contact {
     font: 600 1.46cqw / 1.2 var(--f-display);
   }
   & .home__nav { display: flex; gap: 2.34cqw; font: 500 1.27cqw / 1.2 var(--f-text); color: var(--c-ink-2); }
-  & .home__main { flex: 1; display: grid; grid-template-columns: 48.4cqw 35.16cqw; justify-content: space-between; align-items: start; padding-top: 5.3cqw; }
-  & .home__hero { display: block; }
-  & .home__name { font: 600 5.47cqw / 1.05 var(--f-display); letter-spacing: -0.02em; margin-bottom: 1.5cqw; }
-  & .home__hero p:not(.home__name) { font-size: 1.46cqw; line-height: 1.5; max-width: none; }
-  & .home__domains { display: flex; flex-wrap: wrap; gap: 0.78cqw; margin-top: 1.9cqw; }
-  & .home__domains li { font: 500 1.17cqw / 1 var(--f-text); padding: 0.68cqw 1.17cqw; border: 1px solid var(--c-line); border-radius: 999px; color: var(--c-ink-2); }
+  /* The page holds only the contact, in the middle (the same layout as browser.ts draws). */
+  & .home__main { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding-top: 6.5cqw; }
   & .home__contact {
-    gap: 1.37cqw; padding: 2.73cqw; border: 1px solid var(--c-line); border-radius: 1.37cqw; background: rgb(var(--c-glass) / 0.6);
+    width: 48cqw; gap: 1.8cqw; padding: 3.6cqw; border: 1px solid var(--c-line); border-radius: 1.6cqw; background: rgb(var(--c-glass) / 0.6);
   }
-  & .home__contact h2 { font-size: 2.34cqw; }
-  & .home__contact p { font-size: 1.37cqw; line-height: 1.5; }
-  & .home__contact .email-link { font-size: 1.46cqw; }
-  & .home__contact .actions { gap: 0.78cqw; }
-  & .home__contact .button { min-height: 3.52cqw; padding: 0 1.56cqw; font-size: 1.27cqw; border-radius: 0.78cqw; }
+  & .home__contact h2 { font-size: 3.4cqw; }
+  & .home__contact p { font-size: 1.8cqw; line-height: 1.5; max-width: none; }
+  & .home__contact .email-link { font-size: 2cqw; }
+  & .home__contact .actions { gap: 1cqw; }
+  & .home__contact .button { min-height: 4.4cqw; padding: 0 2cqw; font-size: 1.6cqw; border-radius: 1cqw; }
 }

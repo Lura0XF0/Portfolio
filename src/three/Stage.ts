@@ -9,16 +9,17 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { SECTIONS } from '../content/site';
+import { SECTION_IDS, SECTIONS } from '../content/site';
 import { loadModel } from './assets';
 import { createFiber, FIBER_RADIUS, fiberToSea, TUNNEL_FAR } from './fiber';
 import { QUALITY } from './quality';
 import { buildRoute } from './route';
 import { createAccueil, createServer } from './scenes/server';
-import { createEarth, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
+import { createEarth, EARTH_CENTER, EARTH_RADIUS, EARTH_TEXTURES, loadEarthTextures } from './scenes/earth';
 import { earthToFirewall, fiberToEarth, firewallToSwitch, networkToDesk, pullBack } from './transitions';
 import { createFirewall, createInfra } from './scenes/firewall';
 import { createDesk, SCREEN_CENTER, SCREEN_H, SCREEN_W } from './scenes/desk';
+import { BROWSER_H, BROWSER_W } from './scenes/browser';
 import { createLan, LAN_FAR, lanToDesk } from './lan';
 import type { Ambience, CameraKey, QualityTier, SceneModule } from './types';
 
@@ -92,6 +93,14 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
     i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier, vw() / vh()) ?? last.key('center', tier)));
+  // A category's details: the camera moves to another view of its scene, turned aside and closer.
+  const detailKeys = keys.map((k, i): CameraKey | null => {
+    if (i === 0 || i >= scenes.length - 1) return null; // the welcome, Contact (its details: the screen)
+    const own = scenes[i].detailKey?.(tier);
+    if (own) return own;
+    const dir = k.position.clone().sub(k.target).applyAxisAngle(new Vector3(0, 1, 0), 0.42).multiplyScalar(0.62);
+    return { position: k.target.clone().add(dir), target: k.target.clone(), up: k.up };
+  });
   const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToSwitch(), 4: networkToDesk(lanToDesk) });
 
   let composer: EffectComposer | null = null;
@@ -137,13 +146,18 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
       l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
     });
     const w = r - l; const h = b - t;
+    // The page keeps one size (the picture's, so 1cqw = 10.24 px) and the homography alone lays it
+    // on the screen in perspective: moving the mouse turns it, it never reflows.
     root.style.setProperty('--screen-l', `${l.toFixed(1)}px`);
     root.style.setProperty('--screen-t', `${t.toFixed(1)}px`);
     root.style.setProperty('--screen-w', `${w.toFixed(1)}px`);
     root.style.setProperty('--screen-h', `${h.toFixed(1)}px`);
-    root.style.setProperty('--screen-m', screenMatrix(quad, w, h));
+    root.style.setProperty('--screen-m', screenMatrix(quad, BROWSER_W, BROWSER_H));
     if (!aligned) { root.dataset.screen = 'on'; aligned = true; }
   };
+
+  let detailIndex = -1; let detailT = 0;
+  const side = new Vector3(); const shifted = new Vector3(); const Y = new Vector3(0, 1, 0);
 
   const render = () => { if (composer) composer.render(); else renderer.render(scene, camera); };
 
@@ -152,14 +166,36 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     const time = clock.elapsedTime;
     key.up = undefined;
     const { veil } = route.sample(progress, key);
+    // Details: ease toward that category's other view; the text lies on the left, so the view's
+    // subject is set off to the right.
+    const want = SECTION_IDS.indexOf(root.dataset.detail as (typeof SECTION_IDS)[number]);
+    if (want >= 0 && detailKeys[want]) detailIndex = want;
+    detailT = Math.min(1, Math.max(0, detailT + (want >= 0 ? dt : -dt) / 1.3));
+    const d = detailT * detailT * (3 - 2 * detailT);
+    const dk = detailIndex >= 0 ? detailKeys[detailIndex] : null;
+    if (dk && d > 0) {
+      const dist = dk.position.distanceTo(dk.target);
+      side.subVectors(dk.target, dk.position).cross(dk.up ?? Y).normalize()
+        .multiplyScalar(-0.45 * dist * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
+      key.position.lerp(shifted.copy(dk.position).add(side), d);
+      key.target.lerp(shifted.copy(dk.target).add(side), d);
+      if (dk.up && !key.up) key.up = dk.up;
+    }
     const resting = progress - Math.floor(progress) < 0.4;
-    parallax += ((resting && tier === 'high' ? 1 : 0) - parallax) * Math.min(1, dt * 3);
+    parallax += ((resting && tier === 'high' ? 1 - d : 0) - parallax) * Math.min(1, dt * 3);
     camera.position.set(key.position.x + pointer.x * 0.18 * parallax, key.position.y - pointer.y * 0.1 * parallax, key.position.z);
     look.copy(key.target);
     if (key.up) camera.up.copy(key.up); else camera.up.set(0, 1, 0);
     camera.lookAt(look);
     fiber.update(time, camera.position);
+    // Out of the sea and up in orbit, the cable the camera came through is left behind: from afar it
+    // would only be a thin line across space.
+    fiber.group.visible = fiber.inside > 0 || progress < 1.5
+      || camera.position.distanceTo(EARTH_CENTER) < EARTH_RADIUS + 40;
     lan.update(time, camera.position);
+    // The network cable to the workstation belongs to the end of the journey: elsewhere (from the
+    // globe, say) it would only be a thin line across the view.
+    lan.group.visible = lan.inside > 0 || progress > 3.5;
     const inside = Math.max(fiber.inside, lan.inside);
     // Inside the glass, nothing else shows; otherwise each scene shows around its own section.
     scenes.forEach((s, i) => {
@@ -182,7 +218,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     const [near, far] = clip ?? [0.02, 400];
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
     // The decor stays out of focus behind the text; it sharpens only for Contact's screen.
-    const blur = blurMax * decorBlur(progress);
+    const blur = blurMax * decorBlur(progress) * (1 - d);
     if (Math.abs(blur - lastBlur) > 0.05) { canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : ''; lastBlur = blur; }
     if (veilEl) veilEl.style.opacity = veil > 0 ? String(veil) : '';
     alignContact();
@@ -242,8 +278,8 @@ export function screenMatrix(q: number[], w: number, h: number): string {
 }
 
 /** How out of focus the decor is (0..1) at scroll progress `p`: always, behind the text and on the
- *  way between sections; sharp only on Contact, whose page lies on the monitor (from the moment the
- *  site loads there, late in Postes). */
+ *  way between sections; sharp only on the way to the contact page on the monitor, once the Contact
+ *  text has left (5.5). */
 export function decorBlur(p: number): number {
-  return 1 - Math.min(1, Math.max(0, (p - 5.2) / 0.1));
+  return 1 - Math.min(1, Math.max(0, (p - 5.5) / 0.1));
 }

@@ -37,6 +37,13 @@ class Lean(Builder):
         super().box(size, loc, mi, bevel if min(size) > 0.003 and max(size) > 0.03 else 0.0)
     def cyl(self, radius, depth, loc, mi=0, axis='Z', segments=24, bevel=0.0):
         super().cyl(radius, depth, loc, mi, axis, min(segments, 12), 0.0)
+    def rbox(self, size, loc, mi, r, segments=3):
+        """A box with rounded corners seen from the front, however small (keys, frames): only its four
+        edges along the depth are rounded, so it costs a few vertices."""
+        Builder.box(self, size, loc, mi, r, segments, True)
+    def rcyl(self, radius, depth, loc, mi, segments=20, bevel=0.0):
+        """A round part facing the front, smooth enough to read as round up close (LEDs, buttons)."""
+        Builder.cyl(self, radius, depth, loc, mi, 'Y', segments, 0.0)
 
 B = lambda name, keys: Lean(name, [M[k] for k in keys])
 
@@ -60,6 +67,7 @@ def ears(b, h, mi=0):
         b.box((W_EAR, 0.0045, h - 0.0006), (xe, -0.0012, h / 2), mi, 0.0008)
         for zs in ([0.0095, h - 0.0095] if h > U * 1.5 else [h / 2]):
             b.cyl(0.0033, 0.002, (xe, -0.0044, zs), mi, axis='Y', segments=12, bevel=0.0003)
+            if hasattr(b, 'cross'): b.cross(xe, -0.0054, zs)
 
 def vents(b, x0, x1, z0, z1, mi, step=0.0034):
     """Rows of short slots (lighter than a honeycomb, the same look from a metre away)."""
@@ -76,8 +84,9 @@ def pins(b, x, z, mi, down=False):
     # One strip: at the distance the camera comes, the eight contacts read as a single golden comb.
     b.box((0.0078, 0.0004, 0.0022), (x, -0.0031, z + (-0.0012 if down else 0.0012)), mi)
 
-def rj45(b, x, z, frame_mi, hole_mi, gold_mi=None):
-    b.box((0.0142, 0.0016, 0.0128), (x, -0.0010, z), frame_mi, 0.0003)
+def rj45(b, x, z, frame_mi, hole_mi, gold_mi=None, rounded=False):
+    if rounded: b.rbox((0.0142, 0.0016, 0.0128), (x, -0.0010, z), frame_mi, 0.0006, 2)  # the firewall's, seen up close
+    else: b.box((0.0142, 0.0016, 0.0128), (x, -0.0010, z), frame_mi, 0.0003)
     b.box((0.0118, 0.0030, 0.0084), (x, -0.0014, z - 0.0008), hole_mi)
     b.box((0.0060, 0.0030, 0.0022), (x, -0.0014, z - 0.0058), hole_mi)
     if gold_mi is not None: pins(b, x, z - 0.0008 + 0.0022, gold_mi)
@@ -95,33 +104,51 @@ fwb.box((W_BODY, 0.32, H - 0.0006), (0, 0.162, H / 2), 0, 0.001)
 fwb.box((W_BODY - 0.004, 0.003, H - 0.004), (0, 0.0005, H / 2), 1, 0.0008)
 ears(fwb, H)
 BAND = 0.118
-fwb.box((BAND, 0.0012, H - 0.006), (-W_BODY / 2 + 0.003 + BAND / 2, -0.0012, H / 2), 7, 0.0006)
-fwb.box((0.050, 0.0010, 0.0175), (-W_BODY / 2 + 0.091, -0.0020, H / 2 + 0.002), 1, 0.0004)
-fwb.box((0.045, 0.0008, 0.0135), (-W_BODY / 2 + 0.091, -0.0026, H / 2 + 0.002), 8)
-empty('anchor_lcd', (-W_BODY / 2 + 0.091, -0.0031, H / 2 + 0.002), r)
-# The screen's four keys, under it, and a thin dark seam between the band and the rest of the front.
-for i, dx in enumerate((-0.017, -0.007, 0.007, 0.017)):
-    fwb.box((0.0055, 0.0016, 0.0030), (-W_BODY / 2 + 0.091 + dx, -0.0020, 0.0072), 1, 0.0005)
+# Up close, nothing should read as a bare box: rounded band, bezel, keys and lenses, and small parts
+# (screws, a reset pinhole, key marks, rings) that break the big flat surfaces.
+fwb.cross = lambda x, y, z, s=0.0026: [fwb.box(d, (x, y, z), 2) for d in ((s, 0.0006, s * 0.22), (s * 0.22, 0.0006, s))]
+fwb.rbox((BAND, 0.0012, H - 0.006), (-W_BODY / 2 + 0.003 + BAND / 2, -0.0012, H / 2), 7, 0.0022, 3)
+LX = -W_BODY / 2 + 0.091
+fwb.rbox((0.053, 0.0012, 0.0200), (LX, -0.0020, H / 2 + 0.002), 1, 0.0024, 3)    # the screen's bezel
+fwb.rbox((0.0470, 0.0006, 0.0150), (LX, -0.0025, H / 2 + 0.002), 2, 0.0012, 2)   # a dark well around the glass
+fwb.box((0.045, 0.0008, 0.0135), (LX, -0.0026, H / 2 + 0.002), 8)
+empty('anchor_lcd', (LX, -0.0031, H / 2 + 0.002), r)
+# The screen's four keys, under it: rounded caps in a recess, each with its small mark.
+fwb.rbox((0.0450, 0.0006, 0.0056), (LX, -0.0016, 0.0072), 2, 0.0024, 3)
+for i, dx in enumerate((-0.0165, -0.0055, 0.0055, 0.0165)):
+    fwb.rbox((0.0088, 0.0022, 0.0040), (LX + dx, -0.0022, 0.0072), 1, 0.0016, 3)
+    if i == 3: fwb.rcyl(0.0007, 0.0004, (LX + dx, -0.0034, 0.0072), 5, 8)          # OK: a dot
+    else: fwb.box((0.0026 if i != 1 else 0.0008, 0.0004, 0.0008 if i != 1 else 0.0026), (LX + dx, -0.0034, 0.0072), 5)
 fwb.box((0.0008, 0.0014, H - 0.006), (-W_BODY / 2 + 0.003 + BAND + 0.0004, -0.0012, H / 2), 1)
+# Two screws hold the band.
+for zs in (0.0062, H - 0.0062):
+    fwb.rcyl(0.0019, 0.0010, (-W_BODY / 2 + 0.0085, -0.0020, zs), 3, 12)
+    fwb.cross(-W_BODY / 2 + 0.0085, -0.0026, zs, 0.0020)
 # Top and bottom lips of the front (the cover's edge), a touch darker.
 for zl in (0.0012, H - 0.0012): fwb.box((W_BODY - 0.004, 0.0014, 0.0012), (0, -0.0010, zl), 6)
 x0 = -W_BODY / 2 + 0.016
 for i, name in enumerate(('sys', 'alarm', 'ha')):
     zl = 0.031 - i * 0.0085
-    fwb.box((0.0034, 0.0012, 0.0024), (x0, -0.0012, zl), 4, 0.0004)
-    fwb.box((0.0085, 0.0003, 0.0014), (x0 + 0.0085, -0.0011, zl), 5)
+    fwb.rcyl(0.0024, 0.0006, (x0, -0.0021, zl), 1, 16)                              # the lens's ring (in front of the band's face)
+    fwb.rcyl(0.0016, 0.0016, (x0, -0.0017, zl), 4, 16)                              # the round lens
+    fwb.rbox((0.0085, 0.0003, 0.0014), (x0 + 0.0085, -0.0019, zl), 5, 0.0005, 2)
     empty(f'led_{name}', (x0, -0.0021, zl), r)
-fwb.cyl(0.0036, 0.0022, (x0 + 0.026, -0.0021, 0.0222), 0, axis='Y', segments=24, bevel=0.0004)
-empty('led_power', (x0 + 0.026, -0.0034, 0.0222), r)
+# The power button: a metal ring and a stepped cap (its light in the middle), and under it a reset pinhole.
+fwb.rcyl(0.0050, 0.0008, (x0 + 0.026, -0.0021, 0.0222), 3, 24)
+fwb.rcyl(0.0036, 0.0016, (x0 + 0.026, -0.0026, 0.0222), 0, 24)
+fwb.rcyl(0.0029, 0.0006, (x0 + 0.026, -0.0036, 0.0222), 0, 24)                  # its stepped face, the light in the middle
+empty('led_power', (x0 + 0.026, -0.0039, 0.0222), r)
+fwb.rcyl(0.0016, 0.0006, (x0 + 0.026, -0.0021, 0.0090), 3, 12)
+fwb.rcyl(0.0008, 0.0006, (x0 + 0.026, -0.0022, 0.0090), 2, 8)
 PORTS = []
 xc = -W_BODY / 2 + BAND + 0.014
-rj45(fwb, xc, 0.0222, 3, 2, 9)
+rj45(fwb, xc, 0.0222, 3, 2, 9, True)
 fwb.box((0.0125, 0.0012, 0.0052), (xc + 0.019, -0.0012, 0.0222), 2, 0.0003)
 fwb.box((0.0108, 0.0006, 0.0018), (xc + 0.019, -0.0019, 0.0230), 3)              # the USB port's tongue
 for block in range(2):
     for k in range(4):
         x = -0.052 + block * 0.072 + k * 0.0158
-        rj45(fwb, x, 0.0222, 3, 2, 9)
+        rj45(fwb, x, 0.0222, 3, 2, 9, True)
         fwb.box((0.0020, 0.0003, 0.0012), (x, -0.0011, 0.0118), 5)                 # the port's number mark
         empty(f'led_link_{len(PORTS):02d}', (x - 0.0048, -0.0021, 0.0276), r)
         empty(f'led_act_{len(PORTS):02d}', (x + 0.0048, -0.0021, 0.0276), r)
@@ -132,7 +159,7 @@ for dx, dz, sx, sz in ((0, 0.0075, 0.0170, 0.0012), (0, -0.0075, 0.0170, 0.0012)
     fwb.box((sx, 0.0010, sz), (wx + dx, -0.0011, wz + dz), 7)
 for k in range(2):
     xs = 0.105 + k * 0.0175
-    fwb.box((0.0150, 0.0016, 0.0112), (xs, -0.0010, 0.0222), 3, 0.0003)
+    fwb.rbox((0.0150, 0.0016, 0.0112), (xs, -0.0010, 0.0222), 3, 0.0006, 2)
     fwb.box((0.0132, 0.0030, 0.0090), (xs, -0.0014, 0.0222), 2)
     empty(f'led_sfp_{k}', (xs, -0.0021, 0.0300), r)
     if k == 0: sfp_module(fwb, xs, 0.0222, 10, 11, 2)                                # one fibre uplink in place
@@ -140,6 +167,9 @@ for k in range(2):
 # The vent area, framed.
 for zl in (0.0075, H - 0.0075): fwb.box((W_BODY / 2 - 0.012 - 0.142, 0.0010, 0.0008), ((0.142 + W_BODY / 2 - 0.012) / 2, -0.0013, zl), 6)
 vents(fwb, 0.145, W_BODY / 2 - 0.012, 0.010, H - 0.010, 6)
+for zs in (0.0080, H - 0.0080):
+    fwb.rcyl(0.0019, 0.0010, (W_BODY / 2 - 0.0060, -0.0012, zs), 3, 12)
+    fwb.cross(W_BODY / 2 - 0.0060, -0.0018, zs, 0.0020)
 fwb.build(r, smooth_angle=0.6)
 for i in (0, 1, 2, 4):
     x, z = PORTS[i]
@@ -212,21 +242,33 @@ for k in range(24):
 for side in (-1, 1):
     pp.cyl(0.0033, 0.002, (side * (W_BODY / 2 + W_EAR / 2), -0.0016, H / 2), 3, axis='Y', segments=12)
 patch = pp.build(r, smooth_angle=0.6)
-for i, zu in enumerate((7, 8)):
+# The switch's top row goes up to the panel at U7, its bottom row down to the one at U3: no cord crosses another.
+for i, zu in enumerate((7, 3)):
     if i == 0: patch.location = (0, 0, zu * U)
     else: instance(patch, 'patch_1', (0, 0, zu * U), r)
     for k, x in enumerate(PP):
         empty(f'anchor_pp_{i}_{k:02d}', (x, -0.004, zu * U + H / 2 - 0.0038), r)
 
-# ---- Cable managers: a ring panel (five D-rings), a brush panel, a vented blank --------------------------------
-rg = B('rings', ['bezel', 'plastic'])
+# ---- Cable managers: a finger panel (two combs of rounded fingers), a brush panel, a vented blank ------------------
+# The cords run up between the fingers, one slot per switch port column (the same x as the scene code's
+# SW_COLUMNS), and sideways in the open band between the two combs.
+rg = B('rings', ['plastic', 'bezel'])
 rg.box((FULL, 0.003, H - 0.001), (0, 0.0005, H / 2), 0, 0.0006)
-for k in range(5):
-    x = -0.18 + k * 0.09
-    for dx in (-0.019, 0.019):   # the ring's two arms, and its front bar, open in the middle for the cords
-        rg.box((0.004, 0.06, 0.03), (x + dx, -0.03, H / 2 + 0.002), 1)
-    rg.box((0.042, 0.004, 0.006), (x, -0.06, H / 2 + 0.014), 1)
-    rg.box((0.042, 0.004, 0.006), (x, -0.06, H / 2 - 0.010), 1)
+SLOTS = [-0.083 + (c // 4) * 0.0715 + (c % 4) * 0.0158 for c in range(12)]
+FINGERS = []
+for x in [s - 0.0079 for s in SLOTS] + [SLOTS[-1] + 0.0079]:
+    if all(abs(x - f) > 0.004 for f in FINGERS): FINGERS.append(x)
+x = min(FINGERS) - 0.0158
+while x > -0.13: FINGERS.append(x); x -= 0.0158
+x = max(FINGERS) + 0.0158
+while x < 0.13: FINGERS.append(x); x += 0.0158
+FD = 0.064  # how far the fingers reach out (the cords run within)
+for x in FINGERS:
+    for zc, nub in ((H - 0.0068, -1), (0.0068, 1)):
+        rg.rbox((0.0040, FD, 0.0100), (x, -FD / 2, zc), 1, 0.0016, 2)
+        rg.box((0.0052, 0.0034, 0.0024), (x, -FD + 0.0017, zc + nub * 0.0058), 1)   # the hook at its tip
+for zc in (H - 0.0016, 0.0016):   # the two rails the fingers stand on
+    rg.rbox((FULL - 0.01, 0.010, 0.0028), (0, -0.005, zc), 0, 0.0012, 2)
 rings = rg.build(r, smooth_angle=0.6)
 br = B('brush', ['bezel', 'brush'])
 br.box((FULL, 0.003, H - 0.001), (0, 0.0005, H / 2), 0, 0.0006)
@@ -319,8 +361,8 @@ BOTTOM, TOP = -30, 12
 CENTER = [('ups', -30), ('ups', -28), ('blank', -26), ('server2', -25), ('server2', -23), ('blank', -21), ('nas', -20),
           ('nas', -18), ('blank', -16), ('server1', -15), ('server1', -14), ('server1', -13), ('blank', -12),
           ('server2', -11), ('server2', -9), ('kvm', -7), ('blank', -6), ('server1', -5), ('server1', -4), ('rings', -3),
-          ('shelf', -2), ('blank', -1), ('rings', 1), ('blank', 2), ('blank', 3), ('brush', 4), ('rings', 6),
-          ('brush', 9), ('blank', 10), ('blank', 11)]
+          ('shelf', -2), ('blank', -1), ('rings', 1), ('blank', 2), ('rings', 4), ('rings', 6),
+          ('blank', 8), ('brush', 9), ('blank', 10), ('blank', 11)]   # the patch panels at 3 and 7
 SIDE_L = [('ups', -30), ('blank', -28), ('nas', -27), ('nas', -25), ('nas', -23), ('blank', -21), ('server2', -20),
           ('server2', -18), ('server2', -16), ('blank', -14), ('server1', -13), ('server1', -12), ('server1', -11),
           ('server1', -10), ('blank', -9), ('server2', -8), ('server2', -6), ('blank', -4), ('server1', -3),

@@ -1,5 +1,5 @@
 // Accueil and Akelion: a 2U server seen from the front, in its rack, in a dim server room.
-// The model (public/models/server.glb) is in metres; the room is drawn at SERVER_SCALE.
+// The model (src/assets/models/server.glb) is in metres; the room is drawn at SERVER_SCALE.
 // Its LEDs are empties (led_*) in the model: this module lights them and makes them blink.
 import {
   AdditiveBlending, Color, DataTexture, DirectionalLight, DynamicDrawUsage, Group, InstancedBufferAttribute,
@@ -110,7 +110,7 @@ export function createServer(tier: QualityTier = 'high'): SceneModule {
   const color = new Color();
 
   const module: SceneModule = {
-    id: 'akelion', group,
+    id: 'experience', group,
     visibleAt: (p) => p < 1.7, // the home looks at this server too
     key: (_side, t) => (t === 'low' ? key([0, 0.25, 6.4], [0, 0.05, 0]) : key([0, 0.3, 5.1], [0, 0.04, 0])),
 

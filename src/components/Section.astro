@@ -3,8 +3,8 @@ import type { SectionId, Side } from '../content/site';
 interface Props { id: SectionId; side: Side; labelledBy?: string }
 const { id, side, labelledBy = `${id}-titre` } = Astro.props;
 // The sections are text over the blurred decor, like the welcome. Contact alone is a window: the
-// site's page in a browser (on the workstation's screen); its controls are decoration only.
-const windowed = id === 'contact';
+// site's page in a browser, Coordonnees (on the workstation's screen); its controls are decoration only.
+const windowed = id === 'coordonnees';
 ---
 <section id={id} class={`section section--${id}`} data-side={side} aria-labelledby={labelledBy}>
   <div class="section__sticky">

@@ -1,17 +1,18 @@
 ---
-import { SECTIONS } from '../content/site';
+import { TOC } from '../content/site';
 interface Props { home: boolean }
 const prefix = Astro.props.home ? '' : '/';
-const links = SECTIONS.slice(1);
+const links = TOC;
 ---
 <header class="site-header">
   <a class="site-header__name" href={`${prefix}#accueil`}>Maxime Lubrano</a>
   <button class="menu-button" type="button" aria-controls="site-nav" aria-expanded="false" hidden>Menu</button>
-  <nav class="site-nav" id="site-nav" aria-label="Sections">
-    <ul>
+  <nav class="site-nav" id="site-nav" aria-label="Sommaire">
+    <ol>
       {links.map((s) => (
-        <li><a href={`${prefix}#${s.id}`} class={s.id === 'contact' ? 'site-nav__contact' : undefined}>{s.menuLabel}</a></li>
+        <li><a href={`${prefix}#${s.id}`}>{s.menuLabel}</a></li>
       ))}
-    </ul>
+    </ol>
+    <span class="toc__track" aria-hidden="true"><span class="toc__fill"></span></span>
   </nav>
 </header>

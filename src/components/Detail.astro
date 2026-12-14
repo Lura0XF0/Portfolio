@@ -1,0 +1,13 @@
+---
+// A category's full details. With the decor, they open on demand: the decor comes into focus, the
+// camera turns to a detail of the scene, the text lies on the left (see detail.ts). Without it
+// (reduced motion, no WebGL, no JavaScript), they are simply shown. `data-lenis-prevent`: the wheel
+// scrolls the open details themselves, not the page (whose smooth scroll is paused meanwhile).
+interface Props { id: string; label?: string }
+const { id, label = 'Voir le détail' } = Astro.props;
+---
+<button class="detail-open" type="button" aria-expanded="false" aria-controls={`${id}-detail`}>{label}<span aria-hidden="true"></span></button>
+<div class="detail" id={`${id}-detail`} data-lenis-prevent>
+  <slot />
+  <button class="detail-close" type="button">Fermer</button>
+</div>

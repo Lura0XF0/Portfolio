@@ -7,7 +7,7 @@ import { CABLE_START, SERVER_CENTER, SERVER_SCALE } from '../../src/three/scenes
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 async function anchor(model: string, name: string): Promise<Vector3> {
-  const node = (await io.read(`public/models/${model}.glb`)).getRoot().listNodes().find((n) => n.getName() === name);
+  const node = (await io.read(`src/assets/models/${model}.glb`)).getRoot().listNodes().find((n) => n.getName() === name);
   if (!node) throw new Error(`${name} absent de ${model}`);
   return new Vector3(...node.getWorldTranslation());
 }

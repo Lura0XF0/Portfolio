@@ -13,9 +13,10 @@ const ramp = (a: number, b: number, x: number) => Math.min(1, Math.max(0, (x - a
 
 /** Where the browser is at scroll progress `p`: the new tab (0..1), the address typed, the page loaded. */
 export function browserState(p: number) {
-  const newTab = smooth(5.07, 5.13, p);
-  const typed = ramp(5.14, 5.24, p);
-  const loading = ramp(5.25, 5.31, p);
+  // Once the Contact text has handed over (5.5), on the way to the screen.
+  const newTab = smooth(5.5, 5.56, p);
+  const typed = ramp(5.57, 5.67, p);
+  const loading = ramp(5.68, 5.75, p);
   return { newTab, typed, loading, site: loading >= 1 };
 }
 
@@ -154,40 +155,28 @@ function site(g: CanvasRenderingContext2D, f: Fonts, email: string) {
   g.fillStyle = C.ink2; g.font = `500 13px ${f.text}`; g.textAlign = 'right';
   g.fillText('Contact', 960, top + 38); g.fillText('Parcours', 960 - g.measureText('Contact').width - 24, top + 38);
   g.textAlign = 'left';
-  // The hero, left.
-  const hx = 64; let y = top + 150;
-  g.fillStyle = C.ink; g.font = `600 56px ${f.display}`; g.fillText(PERSON.name, hx, y);
-  y += 40; g.font = `400 15px ${f.text}`;
-  y = wrap(g, PERSON.role, hx, y, 480, 23);
-  g.fillStyle = C.ink2; y = wrap(g, PERSON.study, hx, y, 480, 23);
-  y += 12; g.font = `500 12px ${f.text}`;
-  let cx = hx;
-  for (const d of PERSON.domains) {
-    const w = g.measureText(d).width + 24;
-    if (cx + w > hx + 496) { cx = hx; y += 34; }
-    g.strokeStyle = C.faint; g.lineWidth = 1; round(g, cx + 0.5, y + 0.5, w, 26, 13); g.stroke();
-    g.fillStyle = C.ink2; g.fillText(d, cx + 12, y + 17);
-    cx += w + 8;
-  }
-  // The contact card, right.
-  const kx = 600; const ky = top + 110; const kw = 360; const kh = 270;
-  g.fillStyle = C.card; round(g, kx, ky, kw, kh, 14); g.fill();
-  g.strokeStyle = C.faint; round(g, kx + 0.5, ky + 0.5, kw - 1, kh - 1, 14); g.stroke();
-  let k = ky + 28 + 24;
-  g.fillStyle = C.ink; g.font = `600 24px ${f.display}`; g.fillText('Contact', kx + 28, k);
-  k += 30; g.font = `400 14px ${f.text}`;
-  k = wrap(g, CONTACT.sentence, kx + 28, k, kw - 56, 21);
-  k += 10; g.fillStyle = C.accent; g.font = `500 15px ${f.text}`; g.fillText(email, kx + 28, k);
-  k += 26;
-  let bx = kx + 28;
-  g.font = `500 13px ${f.text}`;
+  // The contact card, alone in the middle.
+  const kw = 491; const kx = (BROWSER_W - kw) / 2; const ky = top + 112; const pad = 37;
+  let k = ky + pad + 30;
+  g.font = `400 18px ${f.text}`;
+  const lines = Math.ceil(g.measureText(CONTACT.sentence).width / (kw - 2 * pad));
+  const kh = pad * 2 + 30 + 18 + lines * 28 + 20 + 26 + 46 * 2 + 10;
+  g.fillStyle = C.card; round(g, kx, ky, kw, kh, 16); g.fill();
+  g.strokeStyle = C.faint; round(g, kx + 0.5, ky + 0.5, kw - 1, kh - 1, 16); g.stroke();
+  g.fillStyle = C.ink; g.font = `600 35px ${f.display}`; g.fillText('Contact', kx + pad, k);
+  k += 38; g.font = `400 18px ${f.text}`;
+  k = wrap(g, CONTACT.sentence, kx + pad, k, kw - 2 * pad, 28);
+  k += 14; g.fillStyle = C.accent; g.font = `500 20px ${f.text}`; g.fillText(email, kx + pad, k);
+  k += 22;
+  let bx = kx + pad;
+  g.font = `500 16px ${f.text}`;
   ['LinkedIn', 'GitHub', 'Télécharger mon CV'].forEach((t, i) => {
-    const w = g.measureText(t).width + 32;
-    if (bx + w > kx + kw - 28) { bx = kx + 28; k += 44; }
-    if (i === 0) { g.fillStyle = C.accent; round(g, bx, k, w, 36, 8); g.fill(); }
-    else { g.strokeStyle = 'rgba(230,232,228,0.3)'; round(g, bx + 0.5, k + 0.5, w - 1, 35, 8); g.stroke(); }
-    g.fillStyle = i === 0 ? C.onAccent : C.ink; g.fillText(t, bx + 16, k + 23);
-    bx += w + 8;
+    const w = g.measureText(t).width + 41;
+    if (bx + w > kx + kw - pad) { bx = kx + pad; k += 55; }
+    if (i === 0) { g.fillStyle = C.accent; round(g, bx, k, w, 45, 10); g.fill(); }
+    else { g.strokeStyle = 'rgba(230,232,228,0.3)'; round(g, bx + 0.5, k + 0.5, w - 1, 44, 10); g.stroke(); }
+    g.fillStyle = i === 0 ? C.onAccent : C.ink; g.fillText(t, bx + 20.5, k + 28.5);
+    bx += w + 10;
   });
 }
 

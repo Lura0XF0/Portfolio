@@ -1,4 +1,4 @@
-// Postes et identités: a workstation (public/models/desk.glb, and the tower from tower.glb), in a
+// Postes et identités: a workstation (src/assets/models/desk.glb, and the tower from tower.glb), in a
 // small open-space office (office.ts) among the desks of colleagues. Its screen shows a web browser
 // (browser.ts): a device portal, then, while Postes is read, a new tab with the site's home page. On
 // Contact the camera faces the screen and the same page opens there in HTML, usable (see Stage.ts).
@@ -90,7 +90,7 @@ export function createDesk(tier: QualityTier = 'high'): DeskModule {
   };
 
   const module: DeskModule = {
-    id: 'postes', group, browserSite: false,
+    id: 'contact', group, browserSite: false,
     // Far enough back to see the whole bench, the colleagues' desks on either side and the windows.
     key: (_side, t): CameraKey => ({ position: at(2.5, 16.5, t === 'low' ? 46 : 38), target: at(0, 9, -2) }),
     contactKey: (t, aspect = 16 / 9): CameraKey => ({ position: SCREEN_CENTER.clone().add(new Vector3(0, 0, contactDist(t, aspect))), target: SCREEN_CENTER.clone() }),

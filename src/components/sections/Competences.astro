@@ -1,0 +1,14 @@
+---
+import Section from '../Section.astro';
+import Detail from '../Detail.astro';
+import Tools from '../Tools.astro';
+import { COMPETENCES, SECTIONS } from '../../content/site';
+const meta = SECTIONS.find((s) => s.id === 'competences')!;
+---
+<Section id="competences" side="center">
+  <h2 slot="title" id="competences-titre">{meta.menuLabel}</h2>
+  <p class="summary">{meta.summary}</p>
+  <Detail id="competences">
+    <Tools groups={COMPETENCES} />
+  </Detail>
+</Section>

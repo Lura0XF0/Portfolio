@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 const MODELS: Record<string, [number, [string | RegExp, number][]]> = {
   server: [600, [['anchor_cable', 1], [/^led_act_\d\d$/, 12], [/^led_flt_\d\d$/, 12],
     ['led_power', 1], ['led_uid', 1], ['led_health', 1], ['chassis', 1], ['rack', 1]]],
-  firewall: [700, [['fw', 1], ['switch', 1], ['shelf', 1], ['anchor_lcd', 1], ['anchor_floor', 1], ['anchor_ont', 1],
+  firewall: [780, [['fw', 1], ['switch', 1], ['shelf', 1], ['anchor_lcd', 1], ['anchor_floor', 1], ['anchor_ont', 1],
     [/^anchor_port_\d$/, 4], [/^led_link_\d\d$/, 8], [/^led_act_\d\d$/, 8], ['led_sys', 1], ['led_alarm', 1], ['led_ha', 1], ['led_power', 1],
     [/^led_port_\d\d$/, 24], [/^anchor_sw_\d\d$/, 24], [/^anchor_pp_\d_\d\d$/, 48], ['led_sw_pwr', 1], ['led_sw_sys', 1]]],
   tower: [250, [['tower', 1], ['tower_body', 1], ['led_tower_power', 1], ['led_tower_disk', 1], ['anchor_tower_lan', 1]]],
@@ -20,7 +20,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 for (const [name, [budget, nodes]] of Object.entries(MODELS)) {
   describe(`${name}.glb`, () => {
-    const file = `public/models/${name}.glb`;
+    const file = `src/assets/models/${name}.glb`;
 
     it(`stays under ${budget} KiB`, () => {
       expect(statSync(file).size / 1024).toBeLessThan(budget);

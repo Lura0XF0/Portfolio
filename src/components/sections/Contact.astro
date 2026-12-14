@@ -1,46 +1,12 @@
 ---
 import Section from '../Section.astro';
-import EmailLink from '../EmailLink.astro';
-import { CONTACT, LINKS, PERSON } from '../../content/site';
-// Contact is the site's home page, open in the browser of the workstation's screen. Over the screen
-// (wide screens, with the decor) the browser's tabs and address bar show around it, and the page
-// shows the name and domains too; elsewhere it is a plain window. The browser parts are decoration.
+import { SECTIONS } from '../../content/site';
+// Contact, in the open space: its detail is the workstation's screen, where the page with the
+// e-mail and links opens (the next stop, Coordonnees).
+const meta = SECTIONS.find((s) => s.id === 'contact')!;
 ---
 <Section id="contact" side="center">
-  <span slot="title" class="window__url" aria-hidden="true">maximelubrano.fr</span>
-  <div class="browser" aria-hidden="true">
-    <div class="browser__tabs">
-      <span class="browser__tab">Appareils, conformité</span>
-      <span class="browser__tab">Connexion</span>
-      <span class="browser__tab is-active">{PERSON.name}</span>
-      <span class="browser__plus"></span>
-      <span class="browser__controls"><i></i><i></i><i></i></span>
-    </div>
-    <div class="browser__toolbar">
-      <span class="browser__nav"><i></i><i></i><i></i></span>
-      <span class="browser__address"><b></b>maximelubrano.fr</span>
-      <span class="browser__profile"></span>
-    </div>
-  </div>
-  <div class="home">
-    <div class="home__head" aria-hidden="true"><span>{PERSON.name}</span><span class="home__nav"><span>Parcours</span><span>Contact</span></span></div>
-    <div class="home__main">
-      <div class="home__hero">
-        <p class="home__name">{PERSON.name}</p>
-        <p>{PERSON.role}</p>
-        <p class="muted">{PERSON.study}</p>
-        <ul class="home__domains" aria-label="Domaines">{PERSON.domains.map((d) => <li>{d}</li>)}</ul>
-      </div>
-      <div class="home__contact">
-        <h2 id="contact-titre">Contact</h2>
-        <p>{CONTACT.sentence}</p>
-        <EmailLink class="email-link" />
-        <div class="actions">
-          <a class="button button--primary" href={LINKS.linkedin} rel="noopener noreferrer">LinkedIn</a>
-          <a class="button" href={LINKS.github} rel="noopener noreferrer">GitHub</a>
-          <a class="button" href={LINKS.cv} download>Télécharger mon CV</a>
-        </div>
-      </div>
-    </div>
-  </div>
+  <h2 slot="title" id="contact-titre">{meta.menuLabel}</h2>
+  <p class="summary">{meta.summary}</p>
+  <a class="detail-open" href="#coordonnees">Voir mes coordonnées<span aria-hidden="true"></span></a>
 </Section>

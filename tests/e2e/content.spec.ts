@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { FACTS, SECTION_IDS } from '../../src/content/site';
+import { FACTS, SECTION_IDS, TOC } from '../../src/content/site';
 
 const PHONE = /0\d([ .]?\d{2}){4}/;
 
@@ -12,17 +12,20 @@ test.describe('contenu', () => {
     await expect(page.locator('h1')).toHaveText('Maxime Lubrano');
   });
 
-  test('les sept sections existent et le menu mène aux six dernières', async ({ page }) => {
+  test('les sections existent et le sommaire mène aux cinq catégories', async ({ page }) => {
     await page.goto('/');
     for (const id of SECTION_IDS) await expect(page.locator(`section#${id}`)).toHaveCount(1);
-    for (const id of SECTION_IDS.slice(1)) {
+    expect(TOC.map((s) => s.menuLabel)).toEqual(['Expérience', 'Formation', 'Compétences', 'Projets', 'Contact']);
+    await expect(page.locator('header nav a')).toHaveCount(5);
+    for (const { id } of TOC) {
       await expect(page.locator(`header nav a[href="#${id}"]`)).toHaveCount(1);
     }
   });
 
   test('tous les faits clés sont dans le texte', async ({ page }) => {
     await page.goto('/');
-    const text = await page.locator('main').innerText();
+    // Some are in the categories' details, opened on demand: in the page, not all on screen at once.
+    const text = (await page.locator('main').textContent()) ?? '';
     for (const f of FACTS) expect(text, f).toContain(f);
   });
 
@@ -47,7 +50,7 @@ test.describe('contenu', () => {
 
   test("le lien e-mail fonctionne avec JavaScript", async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#contact a[data-email]').first()).toHaveAttribute('href', 'mailto:maxime.lubrano@hotmail.fr');
+    await expect(page.locator('#coordonnees a[data-email]').first()).toHaveAttribute('href', 'mailto:maxime.lubrano@hotmail.fr');
   });
 
   test('sans JavaScript, tout le texte est visible', async ({ browser }) => {

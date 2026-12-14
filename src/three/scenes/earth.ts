@@ -3,9 +3,11 @@
 // the undersea scene sits there, at human scale, on the surface of the globe.
 import {
   RepeatWrapping, Vector2,
-  AdditiveBlending, BufferGeometry, Color, Float32BufferAttribute, FrontSide, Group, LineSegments, Mesh, Points, PointsMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, FrontSide, Group, Mesh, Points, PointsMaterial,
+  TubeGeometry,
   Quaternion, ShaderMaterial, SphereGeometry, SRGBColorSpace, Texture, TextureLoader, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { progressFor, REST_END } from '../../scripts/scroll/progress';
 import { CUT_PROGRESS } from './firewall';
 import { SCENE_CENTERS } from '../layout';
@@ -92,58 +94,69 @@ export const LINKS: [string, string][] = [
   ['Los Angeles', 'Honolulu'], ['Seattle', 'Honolulu'], ['Honolulu', 'Tokyo'], ['Honolulu', 'Sydney'],
 ];
 
-/** Arcs between the hubs, in the globe's own coordinates, with light pulses travelling along them. */
+/** Arcs between the hubs, in the globe's own coordinates: thin glowing tubes flying above the clouds,
+ *  with packets of light travelling along them, both ways, from one data centre to the next. */
 function network(): Group {
   const net = new Group();
-  const pos: number[] = []; const along: number[] = []; const seed: number[] = [];
-  const a = new Vector3(); const b = new Vector3(); const p = new Vector3();
+  const tubes: BufferGeometry[] = [];
+  const a = new Vector3(); const b = new Vector3();
   LINKS.forEach(([from, to], k) => {
     a.copy(unitGeo(...HUBS[from])); b.copy(unitGeo(...HUBS[to]));
     const angle = a.angleTo(b);
-    const n = Math.max(12, Math.round(angle * 60));
-    const lift = 0.012 + angle * 0.07; // longer links fly higher
-    let prev: Vector3 | null = null;
+    const n = Math.max(16, Math.round(angle * 70));
+    const lift = 0.025 + angle * 0.055; // above the clouds; longer links fly higher
+    const s = Math.sin(angle);
+    const points: Vector3[] = [];
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       // Spherical interpolation between the two hubs, lifted in the middle.
-      const s = Math.sin(angle);
-      p.copy(a).multiplyScalar(Math.sin((1 - t) * angle) / s).addScaledVector(b, Math.sin(t * angle) / s).normalize()
-        .multiplyScalar(EARTH_RADIUS * (1.004 + lift * Math.sin(Math.PI * t)));
-      if (prev) {
-        pos.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
-        along.push((i - 1) / n * angle, t * angle); seed.push(k, k);
-      }
-      prev = p.clone();
+      points.push(a.clone().multiplyScalar(Math.sin((1 - t) * angle) / s).addScaledVector(b, Math.sin(t * angle) / s).normalize()
+        .multiplyScalar(EARTH_RADIUS * (1.008 + lift * Math.sin(Math.PI * t))));
     }
+    const tube = new TubeGeometry(new CatmullRomCurve3(points), n, EARTH_RADIUS * 0.0026, 5, false);
+    // Where along the link (radians of arc) and which link, for the packets.
+    const uv = tube.getAttribute('uv');
+    const along = new Float32Array(uv.count); const seed = new Float32Array(uv.count);
+    for (let v = 0; v < uv.count; v++) { along[v] = uv.getX(v) * angle; seed[v] = k; }
+    tube.setAttribute('aAlong', new BufferAttribute(along, 1));
+    tube.setAttribute('aSeed', new BufferAttribute(seed, 1));
+    tube.setAttribute('aLength', new BufferAttribute(new Float32Array(uv.count).fill(angle), 1));
+    tube.deleteAttribute('normal');
+    tubes.push(tube);
   });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('aAlong', new Float32BufferAttribute(along, 1));
-  g.setAttribute('aSeed', new Float32BufferAttribute(seed, 1));
-  const lines = new LineSegments(g, new ShaderMaterial({
+  const lines = new Mesh(mergeGeometries(tubes), new ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uVis: { value: 0 } },
     vertexShader: /* glsl */`
-      attribute float aAlong; attribute float aSeed; varying float vAlong; varying float vSeed;
-      void main() { vAlong = aAlong; vSeed = aSeed; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      attribute float aAlong; attribute float aSeed; attribute float aLength;
+      varying float vAlong; varying float vSeed; varying float vLength;
+      void main() { vAlong = aAlong; vSeed = aSeed; vLength = aLength; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */`
-      uniform float uTime, uVis; varying float vAlong; varying float vSeed;
+      uniform float uTime, uVis; varying float vAlong; varying float vSeed; varying float vLength;
       void main() {
-        // Packets every 0.5 rad, moving at the same speed on every link; slow and soft (no flashing).
-        float f = fract(vAlong / 0.5 - uTime * 0.12 + vSeed * 0.37);
-        float pulse = smoothstep(0.0, 0.03, f) * (1.0 - smoothstep(0.03, 0.22, f));
-        vec3 c = vec3(0.35, 0.72, 0.78) * 0.42 + vec3(0.7, 0.95, 1.0) * pulse * 0.85;
+        // Two packets per link at most, one each way, at the same steady speed on every link:
+        // a bright head with a fading tail. Calm, no flashing.
+        float speed = 0.16;
+        float gap = max(vLength, 0.6) + 0.5;
+        float fw = fract((vAlong - uTime * speed) / gap + vSeed * 0.27);
+        float bw = fract(((vLength - vAlong) - uTime * speed) / gap + vSeed * 0.61 + 0.5);
+        float tail = 0.18 / gap;
+        float p1 = smoothstep(1.0 - tail, 1.0 - 0.004, 1.0 - fw) * step(0.0, 1.0 - fw);
+        float p2 = smoothstep(1.0 - tail, 1.0 - 0.004, 1.0 - bw);
+        float pkt = max(p1, p2);
+        vec3 base = vec3(0.32, 0.78, 0.86) * 0.5;
+        vec3 c = base + vec3(0.85, 1.0, 1.0) * pkt * 1.6;
         gl_FragColor = vec4(c * uVis, 1.0);
       }`,
     transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false,
   }));
   net.add(lines);
 
-  // The hubs themselves: small warm points.
+  // The hubs themselves: warm points, a little larger, glowing.
   const hubs = new BufferGeometry();
   hubs.setAttribute('position', new Float32BufferAttribute(
-    Object.values(HUBS).flatMap(([lat, lon]) => unitGeo(lat, lon).multiplyScalar(EARTH_RADIUS * 1.004).toArray()), 3));
+    Object.values(HUBS).flatMap(([lat, lon]) => unitGeo(lat, lon).multiplyScalar(EARTH_RADIUS * 1.01).toArray()), 3));
   const dots = new Points(hubs, new PointsMaterial({
-    color: new Color(1, 0.85, 0.62), size: 4, sizeAttenuation: false,
+    color: new Color(1, 0.85, 0.62), size: 7, sizeAttenuation: false,
     transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false,
   }));
   net.add(dots);
@@ -383,7 +396,8 @@ export function createEarth(tier: QualityTier = 'high'): Earth {
         spin = leftAt + d * k * k * (3 - 2 * k);
       } else {
         leftAt = null;
-        const far = progress >= 2 ? Math.min(1, Math.max(0, (a - EARTH_RADIUS * 1.6) / (EARTH_RADIUS * 0.3))) : 0;
+        // It keeps turning with the camera high up, also when Formation's details bring it closer.
+        const far = progress >= 2 ? Math.min(1, Math.max(0, (a - EARTH_RADIUS * 0.4) / (EARTH_RADIUS * 0.2))) : 0;
         if (far > 0) spin += dt * SPIN_SPEED * far;
         spin = Math.atan2(Math.sin(spin), Math.cos(spin));
         if (far < 1) spin *= Math.max(0, 1 - dt * 3 * (1 - far));

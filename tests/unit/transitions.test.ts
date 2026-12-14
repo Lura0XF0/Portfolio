@@ -281,10 +281,10 @@ describe('poste : fenêtres et câble', () => {
     expect(lanToDesk.getPointAt(1).distanceTo(TOWER_PORT)).toBeLessThan(1e-6);
   });
 
-  it('the browser on the screen opens a new tab while Postes is read, and loads the site before Contact', () => {
-    const at5 = browserState(5);
+  it('the browser on the screen opens a new tab once the Contact text has left, and loads the site on the way to it', () => {
+    const at5 = browserState(5.5);
     expect(at5).toMatchObject({ newTab: 0, typed: 0, loading: 0, site: false });
-    const ready = browserState(5.4);
+    const ready = browserState(5.8);
     expect(ready).toMatchObject({ newTab: 1, typed: 1, loading: 1, site: true });
     let last = browserState(5);
     for (let p = 5; p <= 6; p += 0.005) {
@@ -295,7 +295,13 @@ describe('poste : fenêtres et câble', () => {
       if (b.site) expect(b.loading).toBe(1);
       last = b;
     }
-    expect(browserState(5.1).newTab).toBeGreaterThan(0); // it happens while the Postes text is on screen
+    expect(browserState(5.55).newTab).toBeGreaterThan(0);
+  });
+
+  it('the decor stays blurred while the Contact text is read (the page over the screen never covers it)', async () => {
+    const { decorBlur } = await import('../../src/three/Stage');
+    for (const p of [5, 5.2, 5.4, 5.5]) expect(decorBlur(p), `p ${p}`).toBe(1);
+    expect(decorBlur(5.65)).toBe(0);
   });
 
   it('on Contact, the screen fills the view below the header, so the page on it can be used', () => {
@@ -382,6 +388,45 @@ describe('les LED de ports du switch', () => {
       expect(dips, `port ${port}`).toBeGreaterThan(0);
       expect(dips, `port ${port}`).toBeLessThanOrEqual(10); // at most one every 12 s or so
       expect(dark / 12000).toBeLessThan(0.02);              // lit 98 % of the time
+    }
+  });
+});
+
+describe('Compétences, le détail', () => {
+  it('cadre l’écran du pare-feu un peu à droite du milieu, entier, à côté de la colonne de texte', async () => {
+    const { createFirewall, LCD_AT } = await import('../../src/three/scenes/firewall');
+    const k = createFirewall('high').detailKey!('high');
+    for (const aspect of [16 / 9, 16 / 10, 4 / 3]) {
+      const cam = new PerspectiveCamera(42, aspect);
+      const dist = k.position.distanceTo(k.target);
+      const side = new Vector3().subVectors(k.target, k.position).cross(new Vector3(0, 1, 0)).normalize()
+        .multiplyScalar(-0.45 * dist * Math.tan((42 * Math.PI) / 360) * aspect);
+      cam.position.copy(k.position).add(side); cam.lookAt(k.target.clone().add(side)); cam.updateMatrixWorld();
+      const x = (LCD_AT.clone().project(cam).x + 1) / 2;
+      expect(x, `aspect ${aspect.toFixed(2)}`).toBeGreaterThan(0.55);
+      expect(x).toBeLessThan(0.7);
+    }
+  });
+});
+
+describe('switch : les câbles et les passe-câbles', () => {
+  it('chaque câble passe entre deux doigts des passe-câbles, sans en traverser aucun', async () => {
+    const { riser, switchPortLocal, jackOf, patchJackLocal, SW_COLUMNS, VLANS: vlans } = await import('../../src/three/scenes/firewall');
+    const U = 0.04445;
+    // The fingers, as firewall.py places them.
+    const fingers: number[] = [];
+    for (const x of [...SW_COLUMNS.map((s) => s - 0.0079), SW_COLUMNS[11] + 0.0079]) if (fingers.every((f) => Math.abs(x - f) > 0.004)) fingers.push(x);
+    for (let x = Math.min(...fingers) - 0.0158; x > -0.13; x -= 0.0158) fingers.push(x);
+    for (let x = Math.max(...fingers) + 0.0158; x < 0.13; x += 0.0158) fingers.push(x);
+    const combs = [1, 4, 6].flatMap((m) => [[m * U + 0.0018, m * U + 0.0118], [m * U + U - 0.0118, m * U + U - 0.0018]]);
+    for (const port of vlans.flatMap((v) => v.ports)) {
+      const j = jackOf(port);
+      const curve = riser(switchPortLocal(port), patchJackLocal(j.panel, j.k));
+      for (const p of curve.getSpacedPoints(400)) {
+        if (p.z > 0.068 || !combs.some(([a, b]) => p.y > a && p.y < b)) continue;
+        const gap = Math.min(...fingers.map((f) => Math.abs(p.x - f)));
+        expect(gap, `port ${port} à y=${p.y.toFixed(3)}`).toBeGreaterThan(0.002 + 0.0027);
+      }
     }
   });
 });

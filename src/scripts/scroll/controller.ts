@@ -12,6 +12,10 @@ type Listener = (p: number) => void;
 const listeners = new Set<Listener>();
 let current = 0;
 
+let lock: ((on: boolean) => void) | null = null;
+/** Holds the page still (a category's details are open), or lets it scroll again. */
+export function setScrollLock(on: boolean): void { lock?.(on); }
+
 /** Subscribes to progress updates; returns the unsubscribe function. */
 export function onProgress(cb: Listener): () => void {
   listeners.add(cb);
@@ -44,6 +48,7 @@ export function initScroll(doc: Document = document): void {
     rest = REST_END * Math.min(...tops.slice(1).map((t, i) => t - tops[i]));
   };
   const jump = (y: number) => lenis.scrollTo(y, { immediate: true, force: true });
+  lock = (on) => { if (on) lenis.stop(); else lenis.start(); };
 
   const render = () => {
     if (keep !== null) return; // layout is being re-measured

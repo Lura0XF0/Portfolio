@@ -19,6 +19,11 @@ async function boot(canvas: HTMLCanvasElement) {
   // The scroll engine starts at once; the 3D waits for an idle moment so the text paints first.
   const scroll = caps.reducedMotion ? null : await import('./scroll/controller');
   scroll?.initScroll();
+  if (scroll) {
+    const [{ initToc }, { initDetails }] = await Promise.all([import('./toc'), import('./detail')]);
+    initToc(document, scroll.onProgress);
+    initDetails(document, scroll.setScrollLock);
+  }
 
   await new Promise<void>((resolve) => {
     if ('requestIdleCallback' in window) requestIdleCallback(() => resolve(), { timeout: 1000 });

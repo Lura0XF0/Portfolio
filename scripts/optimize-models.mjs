@@ -1,4 +1,4 @@
-// Optimise les exports Blender (assets-src/models) vers public/models.
+// Optimise les exports Blender (assets-src/models) vers src/assets/models.
 // Quantification (KHR_mesh_quantization, lue nativement par Three.js) : pas de Draco ni de meshopt,
 // donc aucun WebAssembly à autoriser dans la CSP. Les nœuds nommés (led_*, anchor_*) sont conservés.
 import { mkdirSync, readdirSync, statSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, quantize, weld } from '@gltf-transform/functions';
 
 const SRC = 'assets-src/models';
-const OUT = 'public/models';
+const OUT = 'src/assets/models';
 mkdirSync(OUT, { recursive: true });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 

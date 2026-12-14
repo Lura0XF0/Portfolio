@@ -1,15 +1,20 @@
 ---
 import Section from '../Section.astro';
+import Detail from '../Detail.astro';
 import Experience from '../Experience.astro';
-import { FORMATION, LANGUAGES } from '../../content/site';
+import { FORMATION, LANGUAGES, SECTIONS } from '../../content/site';
+const meta = SECTIONS.find((s) => s.id === 'formation')!;
 ---
 <Section id="formation" side="center">
-  <h2 slot="title" id="formation-titre">Formation</h2>
-  <div class="experiences">
-    {FORMATION.map((f) => <Experience item={f} />)}
-    <div class="experience">
-      <h3>Langues</h3>
-      <ul class="points">{LANGUAGES.map((l) => <li>{l}</li>)}</ul>
+  <h2 slot="title" id="formation-titre">{meta.menuLabel}</h2>
+  <p class="summary">{meta.summary}</p>
+  <Detail id="formation">
+    <div class="experiences">
+      {FORMATION.map((f) => <Experience item={f} />)}
+      <div class="experience">
+        <h3>Langues</h3>
+        <ul class="points">{LANGUAGES.map((l) => <li>{l}</li>)}</ul>
+      </div>
     </div>
-  </div>
+  </Detail>
 </Section>
