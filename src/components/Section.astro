@@ -2,9 +2,9 @@
 import type { SectionId, Side } from '../content/site';
 interface Props { id: SectionId; side: Side; labelledBy?: string }
 const { id, side, labelledBy = `${id}-titre` } = Astro.props;
-// Every section but the welcome opens as a window in the middle of the screen; its title bar
-// carries the section heading. The window controls are decoration only.
-const windowed = id !== 'accueil';
+// The sections are text over the blurred decor, like the welcome. Contact alone is a window: the
+// site's page in a browser (on the workstation's screen); its controls are decoration only.
+const windowed = id === 'contact';
 ---
 <section id={id} class={`section section--${id}`} data-side={side} aria-labelledby={labelledBy}>
   <div class="section__sticky">
@@ -17,7 +17,10 @@ const windowed = id !== 'accueil';
         <div class="window__body"><slot /></div>
       </div>
     ) : (
-      <div class="section__text"><slot /></div>
+      <div class="section__text">
+        {Astro.slots.has('title') && <div class="section__head"><slot name="title" /></div>}
+        <slot />
+      </div>
     )}
   </div>
 </section>

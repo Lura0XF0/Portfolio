@@ -3,7 +3,7 @@
 // firewall in the middle rack. Scrolling on, it comes close to the firewall's small screen, which
 // turns green (« paquet accepté »), then rises to the switch at the top of the rack: its patch
 // cords go up to the patch panel, each VLAN in its own colour, with calm glows running down them
-// and the switch's port LEDs lighting as they arrive. The camera then goes into one of those cords (lan.ts).
+// and the switch's port LEDs steady, each blinking very rarely. The camera then goes into one of those cords (lan.ts).
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CatmullRomCurve3, Color, DirectionalLight,
   DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Mesh, MeshBasicMaterial,
@@ -177,7 +177,6 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
   let glows: InstancedMesh | null = null;
   let screen: ReturnType<typeof statusScreen> = null;
   const runs: Run[] = [];
-  const arrived = new Float32Array(24).fill(-99); // when a glow last reached each switch port
   const o = new Object3D(); const color = new Color(); const white = new Color(1, 1, 1);
   let accepted = false;
 
@@ -301,7 +300,6 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
             r.curve.getPointAt(s, o.position); o.position.z += 0.003; o.updateMatrix();
             glows!.setMatrixAt(i, o.matrix);
             glows!.setColorAt(i, color.copy(r.color).lerp(white, 0.3).multiplyScalar(0.85 * Math.sin(Math.PI * Math.min(1, s * 1.15))));
-            if (s > 0.92) arrived[r.port] = time;
           } else glows!.setColorAt(i, color.setRGB(0, 0, 0));
         });
         glows.instanceMatrix.needsUpdate = true;
@@ -309,7 +307,7 @@ export function createFirewall(tier: QualityTier = 'high'): SceneModule {
       }
       if (!lights || !halos) return;
       leds.forEach((l, i) => {
-        ledColor(l, time, accepted, arrived, color);
+        ledColor(l, time, accepted, color);
         lights!.setColorAt(i, color);
         halos!.setColorAt(i, color.multiplyScalar(0.5));
       });
@@ -331,7 +329,17 @@ export function createInfra(): SceneModule {
   };
 }
 
-function ledColor(l: Led, time: number, accepted: boolean, arrived: Float32Array, out: Color): Color {
+/**
+ * Brightness of a linked switch port's LED: steady, and now and then (every 12 to 30 s, each port its
+ * own rhythm) a short dip, the way a port blinks when traffic passes. Never brighter than steady.
+ */
+export function switchPortLed(port: number, time: number): number {
+  const period = 12 + hash(port, 4) * 18;
+  const phase = (time + hash(port, 8) * period) % period;
+  return phase < 0.14 ? 0.06 : 0.6;
+}
+
+function ledColor(l: Led, time: number, accepted: boolean, out: Color): Color {
   switch (l.kind) {
     case 'link': return l.plugged ? out.copy(LED.green).multiplyScalar(0.9) : out.setRGB(0, 0, 0);
     case 'act': {
@@ -346,12 +354,6 @@ function ledColor(l: Led, time: number, accepted: boolean, arrived: Float32Array
     case 'sfp': return l.index === 0 ? out.copy(LED.green).multiplyScalar(0.8) : out.setRGB(0, 0, 0);
     case 'sw_pwr': return out.copy(LED.green).multiplyScalar(0.8);
     case 'sw_sys': return out.copy(LED.green).multiplyScalar(0.55 + 0.15 * Math.sin(time * 0.9));
-    case 'port': {
-      if (!l.plugged) return out.setRGB(0, 0, 0);
-      // Steady when linked; brighter for a moment when a glow arrives (a soft swell, no flashing).
-      const since = time - arrived[l.index];
-      const swell = since >= 0 && since < 0.8 ? Math.sin(Math.PI * since / 0.8) : 0;
-      return out.copy(LED.green).multiplyScalar(0.45 + 0.55 * swell);
-    }
+    case 'port': return l.plugged ? out.copy(LED.green).multiplyScalar(switchPortLed(l.index, time)) : out.setRGB(0, 0, 0);
   }
 }

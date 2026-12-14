@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FADE, REST_END, progressFor, progressFromScroll, restScrollY, scrollYForProgress, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
+import { HAND_OVER, itemReveal, textShown, REST_END, progressFor, progressFromScroll, restScrollY, scrollYForProgress, textOpacity, transitionPhase } from '../../src/scripts/scroll/progress';
 
 const tops = [0, 2400, 4800, 7200, 9600, 12000, 14400];
 
@@ -42,22 +42,27 @@ it('restScrollY is the section top', () => {
 });
 
 describe('textOpacity', () => {
-  it('is fully visible at rest', () => {
+  it('is fully visible at rest and during the journey that follows', () => {
     expect(textOpacity(2, 2)).toBe(1);
-    expect(textOpacity(2, 2 + REST_END - FADE)).toBe(1);
+    expect(textOpacity(2, 2 + REST_END)).toBe(1);
+    expect(textOpacity(2, 2.8)).toBe(1);
     expect(textOpacity(6, 6)).toBe(1);
   });
-  it('is gone when the transition starts and before the section', () => {
-    expect(textOpacity(2, 2 + REST_END)).toBe(0);
-    expect(textOpacity(2, 1.5)).toBe(0);
+  it('hands over to the next text near the journey\'s end', () => {
+    expect(textOpacity(2, 2 + HAND_OVER)).toBe(0);
+    expect(textShown(2, 2 + HAND_OVER + 0.001)).toBe(false);
+    expect(textShown(3, 2 + HAND_OVER + 0.03)).toBe(true);
+    expect(textShown(2, 1.5)).toBe(false);
   });
   it('is already fully visible a hair before rest (sub-pixel scroll positions)', () => {
     expect(textOpacity(2, 2 - 0.005)).toBe(1);
+    for (let k = 0; k < 6; k++) expect(itemReveal(2, k, 6, 2 - 0.005)).toBe(1);
   });
-  it('fades in just before the section', () => {
-    const o = textOpacity(2, 2 - FADE / 2);
-    expect(o).toBeGreaterThan(0);
-    expect(o).toBeLessThan(1);
+  it('brings the lines in one after another', () => {
+    const p = 2 - 0.06;
+    const r = [0, 1, 2, 3, 4, 5].map((k) => itemReveal(2, k, 6, p));
+    for (let k = 1; k < 6; k++) expect(r[k]).toBeLessThanOrEqual(r[k - 1]);
+    expect(r[0]).toBeGreaterThan(r[5]);
   });
 });
 

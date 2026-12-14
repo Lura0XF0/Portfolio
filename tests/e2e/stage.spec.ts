@@ -91,19 +91,19 @@ test('Contact : la fenêtre HTML est posée sur l’écran 3D, cliquable, et plu
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.screen ?? ''), { timeout: 8000 }).toBe('on');
   await page.waitForTimeout(800);
-  const { box, screen, vw, vh, open } = await page.evaluate(() => {
+  const { box, screen, vw, vh, tab } = await page.evaluate(() => {
     const r = document.querySelector('#contact .section__text')!.getBoundingClientRect();
     const css = getComputedStyle(document.documentElement);
     const v = (n: string) => parseFloat(css.getPropertyValue(n));
     return {
       box: [r.left, r.top, r.width, r.height],
       screen: [v('--screen-l'), v('--screen-t'), v('--screen-w'), v('--screen-h')],
-      vw: innerWidth, vh: innerHeight, open: document.documentElement.dataset.deskWindows,
+      vw: innerWidth, vh: innerHeight, tab: document.documentElement.dataset.deskTab,
     };
   });
   const scale = [vw, vh, vw, vh];
   box.forEach((x, i) => expect(Math.abs(x - screen[i]) / scale[i], `côté ${i}`).toBeLessThan(0.02));
-  expect(open).toBe('0');
+  expect(tab).toBe('site');
   const linkedin = page.locator('#contact a', { hasText: 'LinkedIn' });
   await expect(linkedin).toBeVisible();
   const hit = await linkedin.evaluate((a) => {

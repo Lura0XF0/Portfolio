@@ -83,7 +83,7 @@ test('le texte au repos tient dans l’écran', async ({ page }) => {
   }
 });
 
-test('le texte est au milieu, dans une fenêtre titrée par la section (sauf l’accueil)', async ({ page }) => {
+test('le texte est au milieu, titré par la section, sans fenêtre (Contact : une page de navigateur)', async ({ page }) => {
   for (const id of SECTION_IDS) {
     await page.goto(`/#${id}`);
     await expect.poll(() => opacity(page, id), { timeout: 15000 }).toBe(1);
@@ -91,8 +91,15 @@ test('le texte est au milieu, dans une fenêtre titrée par la section (sauf l�
     const vw = page.viewportSize()!.width;
     expect(Math.abs(box.x + box.width / 2 - vw / 2) / vw, id).toBeLessThan(0.05);
     if (id === 'accueil') continue;
-    await expect(page.locator(`#${id} .window__bar h2`), id).toHaveCount(1);
-    await expect(page.locator(`#${id} .window__controls`), id).toHaveAttribute('aria-hidden', 'true');
+    if (id !== 'contact') {
+      // The sections are text on the decor, headed by their title; no window.
+      await expect(page.locator(`#${id} .section__head h2`), id).toHaveCount(1);
+      await expect(page.locator(`#${id} .window`), id).toHaveCount(0);
+      continue;
+    }
+    // Contact is the site's page open in a browser: the bar carries its address, the page its heading.
+    await expect(page.locator('#contact .home__contact h2'), id).toHaveCount(1);
+    await expect(page.locator('#contact .window__controls'), id).toHaveAttribute('aria-hidden', 'true');
   }
 });
 
@@ -105,7 +112,7 @@ test.describe('animations réduites', () => {
   });
 });
 
-test('les dégradés de lecture disparaissent avec le texte pendant une transition', async ({ page }) => {
+test('pendant un trajet, le texte de la section reste affiché, avec un seul dégradé de lecture', async ({ page }) => {
   await page.goto('/');
   await stageBooted(page);
   await page.evaluate(() => {
@@ -113,7 +120,8 @@ test('les dégradés de lecture disparaissent avec le texte pendant une transiti
     window.scrollTo(0, tops[2] + 0.7 * (tops[3] - tops[2]));
   });
   await expect.poll(() => page.evaluate(() => Number(document.documentElement.dataset.progress)), { timeout: 10000 }).toBeGreaterThan(2.65);
+  await expect.poll(() => opacity(page, 'formation')).toBe(1);
   const scrims = await page.locator('.section__sticky').evaluateAll((els) =>
     els.map((el) => Number(getComputedStyle(el, '::before').opacity)));
-  for (const o of scrims) expect(o).toBeLessThan(0.05);
+  expect(scrims.filter((o) => o > 0.05)).toHaveLength(1);
 });

@@ -2,7 +2,6 @@
 // camera is still and the text is sharp, then a transition part toward the next section.
 
 export const REST_END = 0.4;
-export const FADE = 0.08;
 export const LAST = 6;
 /** The fade-in ends this much before rest, so a scroll that stops a sub-pixel short still shows sharp text. */
 const SETTLE = 0.01;
@@ -34,11 +33,33 @@ export function restScrollY(index: number, tops: number[]): number {
   return tops[clamp(index, 0, tops.length - 1)];
 }
 
-/** Opacity of section `index`'s text at progress `p`: in over [i-FADE, i-SETTLE], out over [i+REST_END-FADE, i+REST_END]. */
+/** The text stays on screen during the journey that follows its section; near the journey's end it
+ *  hands over to the next section's text, which comes in line by line (see `itemReveal`). */
+export const HAND_OVER = 0.88;
+const OUT = 0.06;
+/** Postes leaves early: on the way to Contact the camera closes in on the screen, where Contact's page already is. */
+const handOver = (i: number) => (i === LAST - 1 ? 0.5 : HAND_OVER);
+const IN_SPAN = 0.1; // the next text's lines come in over [i - IN_SPAN, i - SETTLE]
+
+/** Opacity of section `index`'s text at progress `p`: in (line by line) over [i-IN_SPAN, i-SETTLE],
+ *  out over [i-1+HAND_OVER-OUT, i-1+HAND_OVER] of the following journey. */
 export function textOpacity(index: number, p: number): number {
-  const fadeIn = index === 0 ? 1 : clamp((p - (index - FADE)) / (FADE - SETTLE), 0, 1);
-  const fadeOut = index === LAST ? 1 : clamp((index + REST_END - p) / FADE, 0, 1);
+  const fadeIn = index === 0 ? 1 : clamp((p - (index - IN_SPAN)) / (IN_SPAN - SETTLE), 0, 1);
+  const fadeOut = index === LAST ? 1 : clamp((index + handOver(index) - p) / OUT, 0, 1);
   return Math.min(fadeIn, fadeOut);
+}
+
+/** Whether section `index`'s text is on screen at all at `p` (its lines may still be coming in). */
+export function textShown(index: number, p: number): boolean {
+  return (index === 0 || p > index - IN_SPAN) && (index === LAST || p < index + handOver(index));
+}
+
+/** Opacity of line `k` of `n` of section `index`'s text: the lines come in one after another. */
+export function itemReveal(index: number, k: number, n: number, p: number): number {
+  if (index === 0) return 1;
+  const len = 0.03;
+  const start = index - IN_SPAN + (k / Math.max(1, n)) * (IN_SPAN - SETTLE - len);
+  return clamp((p - start) / len, 0, 1);
 }
 
 /** Which transition is playing at `p`, and how far along it is (0 at rest, eased 0..1 during it). */

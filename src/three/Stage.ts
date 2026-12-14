@@ -41,9 +41,13 @@ const blankKey = (): CameraKey => ({ position: new Vector3(), target: new Vector
 export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions): Promise<Stage> {
   const { tier, reducedMotion } = opts;
   const q = QUALITY[tier];
+  // The canvas's own size: the viewport less any classic scrollbar (innerWidth would count it,
+  // which shifts everything laid over the picture by the scrollbar's width).
+  const vw = () => canvas.clientWidth || innerWidth;
+  const vh = () => canvas.clientHeight || innerHeight;
   const renderer = new WebGLRenderer({ canvas, antialias: tier === 'high', powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, q.maxDpr));
-  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.setSize(vw(), vh(), false);
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -66,7 +70,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   scene.environmentIntensity = 0.32;
   pmrem.dispose();
 
-  const camera = new PerspectiveCamera(tier === 'low' ? 52 : 42, innerWidth / innerHeight, 0.02, 400);
+  const camera = new PerspectiveCamera(tier === 'low' ? 52 : 42, vw() / vh(), 0.02, 400);
   const earth = createEarth(tier);
   const desk = createDesk(tier);
   const scenes = createScenes(tier, earth, desk);
@@ -87,7 +91,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   if (EARTH_TEXTURES) loadEarthTextures(tier).then(([day, night, relief, clouds]) => earth.setTextures(day, night, relief, clouds)).catch(() => {});
   const last = scenes[scenes.length - 1];
   const keys = SECTIONS.map((sec, i) =>
-    i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier) ?? last.key('center', tier)));
+    i < scenes.length ? scenes[i].key(sec.side, tier) : (last.contactKey?.(tier, vw() / vh()) ?? last.key('center', tier)));
   const route = buildRoute(keys, { 0: pullBack(), 1: fiberToEarth(fiberToSea, FIBER_RADIUS), 2: earthToFirewall(), 3: firewallToSwitch(), 4: networkToDesk(lanToDesk) });
 
   let composer: EffectComposer | null = null;
@@ -95,7 +99,7 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     composer = new EffectComposer(renderer);
     composer.setPixelRatio(Math.min(devicePixelRatio, q.maxDpr));
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new Vector2(innerWidth, innerHeight), 0.5, 0.4, 0.9));
+    composer.addPass(new UnrealBloomPass(new Vector2(vw(), vh()), 0.5, 0.4, 0.9));
     composer.addPass(new OutputPass());
   }
 
@@ -106,30 +110,38 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const clock = new Clock();
   let progress = 0;
   let raf = 0;
-  const blurMax = tier === 'high' ? 7 : 0;
+  const blurMax = tier === 'high' ? 7 : 4;
   let lastBlur = -1;
   let parallax = 0;
   let running = false;
 
-  // Contact: the section's window is laid exactly over the monitor's picture (wide screens only).
+  // Contact: once the site has loaded in the monitor's browser, the same page, in HTML, is laid
+  // exactly over the picture (wide screens only), so it can be used from then on. A projective
+  // transform maps it onto the screen's four corners as projected this frame, so it follows the
+  // camera (and the pointer's parallax) exactly.
   const root = document.documentElement;
   const corner = new Vector3();
+  const quad = [0, 0, 0, 0, 0, 0, 0, 0];
   let aligned = false;
   const alignContact = () => {
-    root.dataset.deskWindows = String(desk.openWindows);
-    const on = progress > 5.5 && innerWidth >= 768;
+    root.dataset.deskTab = desk.browserSite ? 'site' : 'portail';
+    const on = desk.browserSite && innerWidth >= 768;
     if (!on) { if (aligned) { delete root.dataset.screen; aligned = false; } return; }
     camera.updateMatrixWorld();
     let l = Infinity; let r = -Infinity; let t = Infinity; let b = -Infinity;
-    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    // Top left, top right, bottom right, bottom left.
+    [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(([sx, sy], k) => {
       corner.copy(SCREEN_CENTER).add(new Vector3(sx * SCREEN_W / 2, sy * SCREEN_H / 2, 0)).project(camera);
-      const x = (corner.x + 1) / 2 * innerWidth; const y = (1 - corner.y) / 2 * innerHeight;
+      const x = (corner.x + 1) / 2 * vw(); const y = (1 - corner.y) / 2 * vh();
+      quad[k * 2] = x; quad[k * 2 + 1] = y;
       l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
-    }
+    });
+    const w = r - l; const h = b - t;
     root.style.setProperty('--screen-l', `${l.toFixed(1)}px`);
     root.style.setProperty('--screen-t', `${t.toFixed(1)}px`);
-    root.style.setProperty('--screen-w', `${(r - l).toFixed(1)}px`);
-    root.style.setProperty('--screen-h', `${(b - t).toFixed(1)}px`);
+    root.style.setProperty('--screen-w', `${w.toFixed(1)}px`);
+    root.style.setProperty('--screen-h', `${h.toFixed(1)}px`);
+    root.style.setProperty('--screen-m', screenMatrix(quad, w, h));
     if (!aligned) { root.dataset.screen = 'on'; aligned = true; }
   };
 
@@ -169,8 +181,8 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
     background.copy(air.background); fog.color.copy(air.background); fog.density = air.fog;
     const [near, far] = clip ?? [0.02, 400];
     if (near !== camera.near || far !== camera.far) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
-    // Accueil: the LEDs start out of focus and sharpen as the camera backs away.
-    const blur = blurMax * (1 - Math.min(1, Math.max(0, (progress - 0.4) / 0.6)));
+    // The decor stays out of focus behind the text; it sharpens only for Contact's screen.
+    const blur = blurMax * decorBlur(progress);
     if (Math.abs(blur - lastBlur) > 0.05) { canvas.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : ''; lastBlur = blur; }
     if (veilEl) veilEl.style.opacity = veil > 0 ? String(veil) : '';
     alignContact();
@@ -182,10 +194,10 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
   const stop = () => { running = false; cancelAnimationFrame(raf); };
 
   const onResize = () => {
-    camera.aspect = innerWidth / innerHeight;
+    camera.aspect = vw() / vh();
     camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight, false);
-    composer?.setSize(innerWidth, innerHeight);
+    renderer.setSize(vw(), vh(), false);
+    composer?.setSize(vw(), vh());
     if (reducedMotion) frame();
   };
   const onPointer = (e: PointerEvent) => { pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); };
@@ -212,4 +224,26 @@ export async function createStage(canvas: HTMLCanvasElement, opts: StageOptions)
       renderer.dispose();
     },
   };
+}
+
+/** The CSS matrix3d that maps a w × h box (origin top left) onto the quad (four x, y pairs: top left,
+ *  top right, bottom right, bottom left), by the square-to-quad homography. */
+export function screenMatrix(q: number[], w: number, h: number): string {
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = q;
+  const dx1 = x1 - x2; const dx2 = x3 - x2; const dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2; const dy2 = y3 - y2; const dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  const g = den ? (dx3 * dy2 - dx2 * dy3) / den : 0;
+  const k = den ? (dx1 * dy3 - dx3 * dy1) / den : 0;
+  const a = x1 - x0 + g * x1; const b = x3 - x0 + k * x3;
+  const d = y1 - y0 + g * y1; const e = y3 - y0 + k * y3;
+  const m = [a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1];
+  return `matrix3d(${m.map((v) => +v.toPrecision(8)).join(',')})`;
+}
+
+/** How out of focus the decor is (0..1) at scroll progress `p`: always, behind the text and on the
+ *  way between sections; sharp only on Contact, whose page lies on the monitor (from the moment the
+ *  site loads there, late in Postes). */
+export function decorBlur(p: number): number {
+  return 1 - Math.min(1, Math.max(0, (p - 5.2) / 0.1));
 }

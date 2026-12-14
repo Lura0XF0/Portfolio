@@ -1,4 +1,4 @@
-import { Vector3, type Curve } from 'three';
+import { PerspectiveCamera, Vector3, type Curve } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FIBER_RADIUS, fiberToSea } from '../../src/three/fiber';
 import { createEarth, EARTH_CENTER, EARTH_RADIUS, SEABED_DEPTH } from '../../src/three/scenes/earth';
@@ -7,7 +7,7 @@ import { createFirewall, createInfra, DESK_JACK, DESK_PORT, FIREWALL_CENTER, pac
 import { FRANCE_LAT_LON, FRANCE_SPIN, geoToWorld } from '../../src/three/scenes/earth';
 import { CUT, earthToFirewall, fiberToEarth, firewallToSwitch, LAN_PHASES, networkToDesk, PHASES, pullBack } from '../../src/three/transitions';
 import { LAN_ENTRY, LAN_JUMP, LAN_RADIUS, lanToDesk, wireOffset } from '../../src/three/lan';
-import { createDesk, TOWER_PORT, windowOpen } from '../../src/three/scenes/desk';
+import { browserState, createDesk, SCREEN_CENTER, SCREEN_H, SCREEN_W, TOWER_PORT } from '../../src/three/scenes/desk';
 import { createPlaceholder } from '../../src/three/scenes/placeholder';
 import { SCENE_CENTERS } from '../../src/three/layout';
 import type { CameraKey } from '../../src/three/types';
@@ -281,12 +281,40 @@ describe('poste : fenêtres et câble', () => {
     expect(lanToDesk.getPointAt(1).distanceTo(TOWER_PORT)).toBeLessThan(1e-6);
   });
 
-  it('all windows are open on Postes, all closed on Contact, closing one after the other', () => {
-    for (const i of [0, 1, 2]) { expect(windowOpen(i, 5)).toBe(1); expect(windowOpen(i, 6)).toBe(0); }
-    const p = 5.2;
-    expect(windowOpen(0, p)).toBeLessThan(windowOpen(1, p));
-    expect(windowOpen(1, p)).toBeLessThanOrEqual(windowOpen(2, p));
-    for (const i of [0, 1, 2]) expect(windowOpen(i, 5.5)).toBe(0);
+  it('the browser on the screen opens a new tab while Postes is read, and loads the site before Contact', () => {
+    const at5 = browserState(5);
+    expect(at5).toMatchObject({ newTab: 0, typed: 0, loading: 0, site: false });
+    const ready = browserState(5.4);
+    expect(ready).toMatchObject({ newTab: 1, typed: 1, loading: 1, site: true });
+    let last = browserState(5);
+    for (let p = 5; p <= 6; p += 0.005) {
+      const b = browserState(p);
+      for (const k of ['newTab', 'typed', 'loading'] as const) expect(b[k]).toBeGreaterThanOrEqual(last[k]);
+      if (b.typed > 0) expect(b.newTab).toBe(1);   // the tab is open before the address is typed
+      if (b.loading > 0) expect(b.typed).toBe(1);  // the address is typed before the page loads
+      if (b.site) expect(b.loading).toBe(1);
+      last = b;
+    }
+    expect(browserState(5.1).newTab).toBeGreaterThan(0); // it happens while the Postes text is on screen
+  });
+
+  it('on Contact, the screen fills the view below the header, so the page on it can be used', () => {
+    const desk = createDesk('high');
+    for (const aspect of [16 / 9, 16 / 10, 4 / 3]) {
+      const k = desk.contactKey!('high', aspect);
+      const cam = new PerspectiveCamera(42, aspect, 0.02, 400);
+      cam.position.copy(k.position); cam.lookAt(k.target); cam.updateMatrixWorld();
+      const xs: number[] = []; const ys: number[] = [];
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const c = SCREEN_CENTER.clone().add(new Vector3(sx * SCREEN_W / 2, sy * SCREEN_H / 2, 0)).project(cam);
+        xs.push(c.x); ys.push(c.y);
+      }
+      const width = (Math.max(...xs) - Math.min(...xs)) / 2;
+      expect(width, `aspect ${aspect.toFixed(2)}`).toBeGreaterThan(0.78);
+      expect(Math.max(...xs)).toBeLessThan(0.97); expect(Math.min(...xs)).toBeGreaterThan(-0.97);
+      expect((1 - Math.max(...ys)) / 2, 'top, under the header').toBeGreaterThan(0.085);
+      expect((1 + Math.min(...ys)) / 2, 'bottom').toBeGreaterThan(0.02);
+    }
   });
 
   it('on Contact, the camera faces the screen', () => {
@@ -335,5 +363,25 @@ describe('la plongée vers la France', () => {
       prev = screenUp;
     }
     expect(worst).toBeLessThan(3);
+  });
+});
+
+describe('les LED de ports du switch', () => {
+  it('stay lit, and blink very rarely: a short dip, a few times a minute at most', async () => {
+    const { switchPortLed } = await import('../../src/three/scenes/firewall');
+    for (const port of [0, 5, 10, 17, 22]) {
+      let dips = 0; let dark = 0; let was = false;
+      for (let t = 0; t < 120; t += 0.01) {
+        const b = switchPortLed(port, t);
+        expect(b).toBeGreaterThanOrEqual(0);
+        const off = b < 0.2;
+        if (off) dark++;
+        if (off && !was) dips++;
+        was = off;
+      }
+      expect(dips, `port ${port}`).toBeGreaterThan(0);
+      expect(dips, `port ${port}`).toBeLessThanOrEqual(10); // at most one every 12 s or so
+      expect(dark / 12000).toBeLessThan(0.02);              // lit 98 % of the time
+    }
   });
 });

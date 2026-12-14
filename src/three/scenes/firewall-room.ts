@@ -19,7 +19,7 @@ const HEIGHT = 2.8;
 /** The top of the racks (from firewall.py). */
 const RACK_TOP = 0.63;
 
-function painted(g: BufferGeometry, color: Color): BufferGeometry {
+export function painted(g: BufferGeometry, color: Color): BufferGeometry {
   const g2 = g.index ? g.toNonIndexed() : g;
   const n = g2.attributes.position.count;
   const c = new Float32Array(n * 3);
@@ -28,20 +28,20 @@ function painted(g: BufferGeometry, color: Color): BufferGeometry {
   g2.deleteAttribute('uv');
   return g2;
 }
-const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: string) =>
+export const box = (w: number, h: number, d: number, x: number, y: number, z: number, color: string) =>
   painted(new BoxGeometry(w, h, d).translate(x, y, z), new Color(color));
-const cyl = (r: number, h: number, x: number, y: number, z: number, color: string) =>
+export const cyl = (r: number, h: number, x: number, y: number, z: number, color: string) =>
   painted(new CylinderGeometry(r, r, h, 16).translate(x, y, z), new Color(color));
 const tube = (points: Vector3[], r: number, color: string, segments = 40) =>
   painted(new TubeGeometry(new CatmullRomCurve3(points, false, 'centripetal'), segments, r, 6, false), new Color(color));
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed * 9301 + 7;
   return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
 }
 
 /** Painted plaster: a soft mottle. */
-function plaster(base: string, n = 512, seed = 1): CanvasTexture {
+export function plaster(base: string, n = 512, seed = 1): CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d')!;
   g.fillStyle = base; g.fillRect(0, 0, n, n);
@@ -57,7 +57,7 @@ function plaster(base: string, n = 512, seed = 1): CanvasTexture {
 }
 
 /** A square tile (floor or ceiling): the tile's face with a soft mottle, its joint along two edges. */
-function tile(base: string, joint: string, n = 256, seed = 1): CanvasTexture {
+export function tile(base: string, joint: string, n = 256, seed = 1): CanvasTexture {
   const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d')!;
   g.fillStyle = base; g.fillRect(0, 0, n, n);

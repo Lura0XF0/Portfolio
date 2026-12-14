@@ -4,7 +4,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
-import { progressFromScroll, REST_END, scrollYForProgress, textOpacity } from './progress';
+import { itemReveal, progressFromScroll, REST_END, scrollYForProgress, textOpacity, textShown } from './progress';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -24,6 +24,9 @@ export function initScroll(doc: Document = document): void {
   const sections = [...doc.querySelectorAll<HTMLElement>('main > .section')];
   const texts = sections.map((s) => s.querySelector<HTMLElement>('.section__text')!);
   const ids = sections.map((s) => s.id);
+  // The lines of each text, in reading order: the heading, then each block, a list line by line.
+  const lines = texts.map((t) => [...t.querySelectorAll<HTMLElement>(
+    ':scope > :not(ul), :scope > ul > li, :scope > .window__body > :not(ul), :scope > .window__body > ul > li')]);
   let tops: number[] = [];
   let rest = 0; // px of a section's rest part: the same for all, even the longer journeys
   let keep: number | null = null; // progress to restore while ScrollTrigger re-measures the layout
@@ -47,10 +50,17 @@ export function initScroll(doc: Document = document): void {
     current = progressFromScroll(scrollY, tops, rest);
     texts.forEach((t, i) => {
       const o = textOpacity(i, current);
-      t.style.opacity = String(o);
-      // The reading scrim behind the text fades with it, so no band crosses the screen mid-transition.
-      t.parentElement?.style.setProperty('--fade', String(o));
+      const shown = textShown(i, current);
+      // The text stays through the journey; its lines come in one by one, and it leaves at once.
+      const leaving = current > i ? o : 1;
+      t.style.opacity = shown ? String(leaving) : '0';
+      t.parentElement?.style.setProperty('--fade', shown ? '1' : '0');
       t.style.pointerEvents = o < 0.5 ? 'none' : '';
+      lines[i].forEach((el, k) => {
+        const r = itemReveal(i, k, lines[i].length, current);
+        el.style.opacity = r < 1 ? String(r) : '';
+        el.style.transform = r < 1 ? `translateY(${((1 - r) * 0.75).toFixed(3)}rem)` : '';
+      });
     });
     const rounded = current.toFixed(2);
     if (root.dataset.progress !== rounded) root.dataset.progress = rounded;
